@@ -195,9 +195,9 @@
   body.ai-focus .content{padding:8px 12px 10px;overflow:hidden;}
   body.ai-focus .ai-realtime-shell{height:calc(100vh - 18px);min-height:0;}
   .ai-realtime-shell{position:relative;height:calc(100vh - 190px);min-height:520px;
-    overflow:hidden;background:rgba(12,19,32,var(--glass-alpha));border:1px solid var(--line);border-radius:16px;
+    overflow:hidden;background:transparent;border:1px solid var(--line);border-radius:16px;
     box-shadow:0 8px 24px rgba(70,52,24,.08);}
-  .ai-realtime-frame{display:block;width:100%;height:100%;border:0;background:rgba(12,19,32,var(--glass-alpha));}
+  .ai-realtime-frame{display:block;width:100%;height:100%;border:0;background:transparent;}
   .ai-realtime-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     z-index:1;padding:24px;text-align:center;color:#d7deeb;background:rgba(12,19,32,var(--glass-alpha));font-size:14px;}
   .ai-legacy-runtime{display:none!important;}
@@ -285,9 +285,10 @@
 
   /* 所有页面共用背景 alpha；只改变背景色，文字与图标不使用整体 opacity。 */
   html,body{background-color:transparent;}
-  .ai-realtime-shell,.ai-realtime-frame{background:transparent;}
-  /* 与内嵌深色页采用相同 color-scheme，避免浏览器给 iframe 铺不透明底色。 */
-  .ai-realtime-frame{color-scheme:dark;}
+  .ai-realtime-shell,.ai-realtime-frame{background:transparent!important;}
+  /* 与内嵌深色页采用相同控件配色；但 iframe 根节点不能是 dark，
+     否则 Chromium 会给 iframe 铺一层不透明深色 canvas，桌面背景无法透出。 */
+  .ai-realtime-frame{color-scheme:normal;}
   input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{
     background:rgba(255,255,255,var(--glass-alpha));color:var(--ink);
   }
@@ -442,7 +443,7 @@
       <div class="module" id="mod-ai">
         <div class="ai-realtime-shell">
           <div class="ai-realtime-loading" id="aiRealtimeLoading">正在连接本地智能问答服务…</div>
-          <iframe class="ai-realtime-frame" id="aiRealtimeFrame" title="智能问答实时工作台" allow="microphone"></iframe>
+          <iframe class="ai-realtime-frame" id="aiRealtimeFrame" title="智能问答实时工作台" allow="microphone" allowtransparency="true"></iframe>
         </div>
         <div class="ai-legacy-runtime" aria-hidden="true">
         <div class="ai-layout">

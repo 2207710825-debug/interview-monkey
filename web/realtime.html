@@ -6,25 +6,28 @@
   <title>面试猴 · 实时问答</title>
   <style>
     :root{
-      color-scheme:dark;
+      /* 关键：iframe 根节点不能用 dark color-scheme，否则 Chromium 会给
+         iframe 画一层不透明深色 canvas，桌面背景就透不过来。表单控件单独
+         声明 dark，保留深色下拉框和输入框。 */
+      color-scheme:normal;
       --bg:#0b0f17;--panel:#101725;--panel-2:#121b2b;--line:#263149;--line-soft:rgba(38,49,73,.58);
-      --text:#edf3ff;--muted:#8fa1bd;--muted-2:#6f819d;--accent:#61dafb;--accent-soft:rgba(97,218,251,.12);--glass-alpha:.698;
+      --text:#edf3ff;--muted:#8fa1bd;--muted-2:#6f819d;--accent:#61dafb;--accent-soft:rgba(97,218,251,.12);--glass-alpha:.58;
       --green:#45d483;--warn:#ffbd5b;--danger:#ff6b7a;--q:#7dd3fc;--a:#c4b5fd;
     }
     *{box-sizing:border-box}
-    html{height:100%;background:transparent}
+    html{height:100%;background:transparent!important}
     body{height:100%}
     body{
       margin:0;display:flex;flex-direction:column;overflow:hidden;
-      background:transparent;
+      background:transparent!important;
       color:var(--text);font:14px/1.55 Inter,"Segoe UI","Microsoft YaHei",sans-serif;
     }
-    button,select,textarea,input{font:inherit}
-    button,select{border:1px solid var(--line);background:rgba(23,32,51,var(--glass-alpha));color:var(--text);border-radius:9px;padding:8px 11px}
+    button,select,textarea,input{font:inherit;color-scheme:dark}
+    button,select{border:1px solid var(--line);background:rgba(23,32,51,calc(var(--glass-alpha) * .88));color:var(--text);border-radius:9px;padding:8px 11px}
     select{max-width:230px}
     button{cursor:pointer;transition:background .15s,border-color .15s,opacity .15s}
-    button:hover{border-color:#3d4b69;background:rgba(27,39,64,var(--glass-alpha))}
-    button.primary{background:rgba(97,218,251,var(--glass-alpha));border-color:var(--accent);color:#06101a;font-weight:750}
+    button:hover{border-color:#3d4b69;background:rgba(27,39,64,calc(var(--glass-alpha) * .92))}
+    button.primary{background:rgba(97,218,251,calc(var(--glass-alpha) * .94));border-color:var(--accent);color:#06101a;font-weight:750}
     button.primary:hover{background:rgba(126,230,255,var(--glass-alpha));border-color:#7ee6ff}
     button.ghost{background:transparent}
     button.small{padding:5px 9px;font-size:12px;border-radius:7px}
@@ -37,24 +40,27 @@
     .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted)}
     .dot.on{background:var(--green);box-shadow:0 0 8px rgba(69,212,131,.55)}
     .dot.error{background:var(--danger)}
-    header{
-      flex:0 0 auto;position:relative;z-index:10;padding:12px 18px 10px;
-      background:rgba(11,15,23,var(--glass-alpha));border-bottom:1px solid var(--line);backdrop-filter:blur(12px);
+    .status-dock{
+      flex:0 0 auto;position:relative;z-index:10;order:2;padding:8px max(12px,3vw) 10px;
+      background:rgba(7,13,23,calc(var(--glass-alpha) * .62));border-top:1px solid var(--line);
+      backdrop-filter:blur(18px);
     }
-    .bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
-    .brand{font-size:18px;font-weight:800;letter-spacing:.2px;white-space:nowrap}
-    .status{display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12.5px}
+    .bar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;justify-content:space-between}
+    .brand{font-size:14px;font-weight:800;letter-spacing:.2px;white-space:nowrap;color:var(--text)}
+    .status{display:flex;align-items:center;gap:10px 13px;flex-wrap:wrap;color:var(--muted);font-size:12px}
     .status b{color:var(--text);font-weight:650}
-    .bar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .mode-switch{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:rgba(17,26,42,var(--glass-alpha))}
+    .bar-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+    .mode-switch{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:rgba(17,26,42,calc(var(--glass-alpha) * .58))}
     .mode-switch button{border:0;border-radius:0;background:transparent;color:var(--muted);padding:7px 11px;font-size:12.5px}
     .mode-switch button.active{background:rgba(97,218,251,calc(.12 * var(--glass-alpha)));color:var(--accent);font-weight:700}
-    .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px}
     .mode-badge{display:inline-flex;align-items:center;gap:4px;padding:7px 10px;border:1px solid rgba(97,218,251,.35);border-radius:9px;color:var(--accent);font-size:12px;background:rgba(97,218,251,calc(.06 * var(--glass-alpha)));white-space:nowrap}
+    .auto-scroll{color:var(--muted);border-color:var(--line);white-space:nowrap}
+    .auto-scroll.on{color:var(--accent);border-color:rgba(97,218,251,.42);background:rgba(97,218,251,calc(.10 * var(--glass-alpha)))}
     .metrics{color:var(--muted);white-space:nowrap}
     .metrics b{color:var(--text)}
-    main{flex:1 1 auto;min-height:0;display:flex;position:relative;overflow:hidden}
-    .chat-panel{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+    main{flex:1 1 auto;min-height:0;display:flex;position:relative;overflow:hidden;background:transparent;order:1}
+    .chat-panel{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;background:transparent}
     .view-banner{
       flex:0 0 auto;display:flex;align-items:center;gap:10px;justify-content:space-between;
       padding:8px 18px;background:rgba(255,189,91,calc(.09 * var(--glass-alpha)));border-bottom:1px solid rgba(255,189,91,.28);
@@ -63,9 +69,14 @@
     .view-banner button{color:var(--warn);border-color:rgba(255,189,91,.45)}
     .timeline{
       flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
-      padding:22px clamp(16px,4.5vw,72px) 26px;
+      padding:10px clamp(16px,4.5vw,48px) 14px;background:transparent;
+      scrollbar-width:thin;scrollbar-color:rgba(143,161,189,.62) transparent;
     }
-    .turn{max-width:980px;margin:0 auto 16px;border:1px solid var(--line);border-radius:15px;background:rgba(18,27,43,var(--glass-alpha));overflow:hidden;scroll-margin:20px}
+    .timeline::-webkit-scrollbar,.tab-panel::-webkit-scrollbar{width:10px;height:10px}
+    .timeline::-webkit-scrollbar-thumb,.tab-panel::-webkit-scrollbar-thumb{background:rgba(143,161,189,.55);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+    .timeline::-webkit-scrollbar-thumb:hover,.tab-panel::-webkit-scrollbar-thumb:hover{background:rgba(143,161,189,.78);background-clip:padding-box}
+    .timeline::-webkit-scrollbar-track,.tab-panel::-webkit-scrollbar-track{background:transparent}
+    .turn{max-width:980px;margin:0 auto 12px;border:1px solid var(--line);border-radius:15px;background:rgba(13,22,37,calc(var(--glass-alpha) * .84));overflow:hidden;scroll-margin:10px;backdrop-filter:blur(14px)}
     .turn.selected{border-color:rgba(97,218,251,.52);box-shadow:0 0 0 1px rgba(97,218,251,.16)}
     .turn.streaming{border-color:rgba(97,218,251,.3)}
     .q-row{display:flex;gap:11px;padding:14px 16px 10px;background:transparent}
@@ -98,29 +109,29 @@
     .foot-btn{border:1px solid var(--line);background:transparent;color:var(--muted);padding:3px 8px;border-radius:7px;font-size:11px}
     .foot-btn:hover{color:var(--text);background:rgba(23,32,51,var(--glass-alpha))}
     .a-metrics{margin-left:auto;color:var(--muted-2);font-size:11px;white-space:nowrap}
-    .empty-state{max-width:720px;margin:8vh auto 0;text-align:center;color:var(--muted)}
+    .empty-state{max-width:720px;margin:4vh auto 0;text-align:center;color:var(--muted)}
     .empty-icon{font-size:34px;color:#38506f;line-height:1;margin-bottom:12px}
     .empty-title{font-size:17px;color:#c7d4e8;font-weight:650;margin-bottom:7px}
     .empty-sub{font-size:12.5px;line-height:1.7;color:var(--muted-2)}
     .back-latest{
-      position:absolute;right:30px;bottom:88px;z-index:6;
+      position:absolute;right:30px;bottom:78px;z-index:6;
       border:1px solid rgba(97,218,251,.4);background:rgba(15,26,43,calc(.95 * var(--glass-alpha)));color:var(--accent);
       border-radius:99px;padding:7px 13px;font-size:12px;box-shadow:0 8px 22px rgba(0,0,0,.4)
     }
     .back-latest:hover{background:rgba(25,42,66,calc(.98 * var(--glass-alpha)))}
     .composer{
-      flex:0 0 auto;display:flex;align-items:flex-end;gap:8px;padding:12px clamp(16px,4.5vw,72px) 14px;
-      border-top:1px solid var(--line);background:rgba(11,15,23,var(--glass-alpha));
+      flex:0 0 auto;display:flex;align-items:flex-end;gap:8px;padding:10px clamp(16px,4.5vw,48px) 12px;
+      border-top:1px solid var(--line-soft);background:transparent;
     }
     .composer textarea{
       flex:1;min-height:42px;max-height:150px;resize:none;padding:10px 12px;line-height:1.5;
-      border:1px solid var(--line);border-radius:11px;background:rgba(17,26,41,var(--glass-alpha));color:var(--text);outline:none;
+      border:1px solid var(--line);border-radius:11px;background:rgba(17,26,41,calc(var(--glass-alpha) * .9));color:var(--text);outline:none;
     }
     .composer textarea:focus{border-color:rgba(97,218,251,.55)}
     .composer button{height:42px}
     .context-sidebar{
       flex:0 0 50%;width:50%;min-width:0;min-height:0;display:flex;flex-direction:column;
-      border-left:1px solid var(--line);background:rgba(12,19,31,var(--glass-alpha));
+      border-left:1px solid var(--line);background:rgba(10,17,29,calc(var(--glass-alpha) * .54));backdrop-filter:blur(18px);
     }
     #workspace:not(.context-mode) .context-sidebar{display:none}
     #workspace.context-mode .timeline{padding-left:18px;padding-right:18px}
@@ -170,7 +181,7 @@
     .session-badge{padding:0 5px;border-radius:99px;border:1px solid var(--line);font-size:9.5px}
     .session-badge.live{color:var(--green);border-color:rgba(69,212,131,.3)}
     .toast{
-      position:fixed;left:50%;bottom:82px;transform:translateX(-50%);z-index:50;
+      position:fixed;left:50%;bottom:186px;transform:translateX(-50%);z-index:50;
       max-width:min(86vw,560px);padding:9px 14px;border-radius:10px;font-size:12.5px;
       background:rgba(17,26,41,calc(.97 * var(--glass-alpha)));border:1px solid var(--line);color:var(--text);
       box-shadow:0 12px 34px rgba(0,0,0,.45)
@@ -189,18 +200,19 @@
       .composer{padding-left:14px;padding-right:14px}
     }
     @media(max-width:720px){
-      header{padding:10px 12px 8px}
-      .status{gap:9px;font-size:11.5px}
+      .status-dock{padding:7px 10px 9px}
+      .status{gap:7px 9px;font-size:11.5px}
       .bar-actions{width:100%}
       .mode-badge{display:none}
       .q-text{font-size:15px}
       .a-body{font-size:14px}
-      .back-latest{bottom:80px;right:14px}
+      .back-latest{bottom:74px;right:14px}
+      .toast{bottom:176px}
     }
   </style>
 </head>
 <body>
-<header>
+<footer class="status-dock" aria-label="采集与模型状态">
   <div class="bar">
     <div class="brand">面试猴 · 实时问答</div>
     <div class="status">
@@ -212,6 +224,7 @@
       <span class="metrics">TTFT <b id="ttft">--</b> ms · 端到端 <b id="e2e">--</b> ms</span>
     </div>
     <div class="bar-actions">
+      <button id="autoScroll" type="button" class="small auto-scroll on" aria-pressed="true" title="新回答到达时自动滚到最新">自动滚动：开</button>
       <div class="mode-switch" role="group" aria-label="视图模式">
         <button id="modeChat" type="button" class="active">问答模式</button>
         <button id="modeContext" type="button">上下文模式</button>
@@ -234,7 +247,7 @@
     <select id="knowledge" title="知识库"><option value="engine/knowledge">全部知识库</option></select>
     <span id="modeBadge" class="mode-badge" title="">模型：<b id="llmState2">--</b></span>
   </div>
-</header>
+</footer>
 
 <main id="workspace" class="context-mode">
   <section class="chat-panel">
@@ -337,6 +350,7 @@
     partialEls: new Map(),
     lastFinal: null,
     atBottom: true,
+    autoFollow: true,
     followTranscript: true,
     historySessions: [],
     answerAbort: null,
@@ -391,6 +405,23 @@
   function scrollToBottom(el) {
     if (!el) return;
     el.scrollTop = el.scrollHeight;
+  }
+  function updateAutoScrollButton() {
+    const button = $("#autoScroll");
+    if (!button) return;
+    button.textContent = state.autoFollow ? "自动滚动：开" : "自动滚动：关";
+    button.classList.toggle("on", state.autoFollow);
+    button.setAttribute("aria-pressed", String(state.autoFollow));
+  }
+  function setAutoFollow(enabled, options = {}) {
+    state.autoFollow = !!enabled;
+    state.atBottom = !!enabled;
+    if (enabled && options.scroll !== false) {
+      state.newWhileAway = false;
+      requestAnimationFrame(() => scrollToBottom($("#timeline")));
+    }
+    updateAutoScrollButton();
+    updateBackLatest();
   }
   function toast(message, type = "") {
     const el = $("#toast");
@@ -800,10 +831,12 @@
     state.activeTurnId = null;
     state.selectedTurnId = null;
     state.atBottom = true;
+    state.autoFollow = true;
     state.newWhileAway = false;
     $("#timeline").innerHTML = "";
     renderEmpty();
     updateCancelButton();
+    updateAutoScrollButton();
     updateBackLatest();
   }
 
@@ -860,7 +893,9 @@
       renderCorrections(null);
     }
     state.atBottom = true;
+    state.autoFollow = true;
     requestAnimationFrame(() => scrollToBottom($("#timeline")));
+    updateAutoScrollButton();
     updateBackLatest();
     updateCancelButton();
   }
@@ -1008,7 +1043,7 @@
     if (empty) empty.remove();
     $("#timeline").appendChild(el);
     updateTurn(turn);
-    if (options.scroll !== false && state.atBottom) {
+    if (options.scroll !== false && state.autoFollow) {
       requestAnimationFrame(() => scrollToBottom($("#timeline")));
     }
     return turn;
@@ -1135,7 +1170,7 @@
     requestAnimationFrame(() => {
       turn.renderQueued = false;
       updateTurnAnswer(turn);
-      if (state.atBottom) scrollToBottom($("#timeline"));
+      if (state.autoFollow) scrollToBottom($("#timeline"));
     });
   }
 
@@ -1211,7 +1246,7 @@
     }
     turn.answer += delta;
     scheduleTurnRender(turn);
-    if (!state.atBottom) {
+    if (!state.autoFollow) {
       state.newWhileAway = true;
       updateBackLatest();
     }
@@ -1309,10 +1344,10 @@
         startMs: decision.start_ms == null ? null : decision.start_ms,
         endMs: decision.end_ms == null ? null : decision.end_ms,
       });
-      addTurn(turn, { scroll: state.atBottom });
+      addTurn(turn, { scroll: state.autoFollow });
       state.pendingAuto = turn;
     }
-    if (!state.atBottom) {
+    if (!state.autoFollow) {
       state.newWhileAway = true;
       updateBackLatest();
     }
@@ -1340,7 +1375,7 @@
           status: "streaming",
           time: new Date().toISOString(),
         });
-        addTurn(turn, { scroll: state.atBottom });
+        addTurn(turn, { scroll: state.autoFollow });
       }
       state.pendingAuto = null;
       bindMetaToTurn(turn, traceId, data);
@@ -1835,6 +1870,9 @@
         requestAnimationFrame(() => scrollToBottom($("#transcriptList")));
       }
     }
+    if (state.autoFollow) {
+      requestAnimationFrame(() => scrollToBottom($("#timeline")));
+    }
   }
 
   function setTab(tab) {
@@ -1872,9 +1910,11 @@
 
   function goLatest() {
     state.atBottom = true;
+    state.autoFollow = true;
     state.newWhileAway = false;
     // 用即时滚动，避免平滑滚动过程中的 scroll 事件把“回到最新”按钮重新显示。
     scrollToBottom($("#timeline"), false);
+    updateAutoScrollButton();
     updateBackLatest();
     state.followTranscript = true;
     scrollToBottom($("#transcriptList"));
@@ -1904,11 +1944,26 @@
   async function init() {
     setMode(state.mode);
     setTab(state.tab);
-    $("#timeline").addEventListener("scroll", () => {
-      state.atBottom = nearBottom($("#timeline"));
+    const timeline = $("#timeline");
+    timeline.addEventListener("scroll", () => {
+      // 只有用户主动离开底部才暂停自动滚动；内容变高本身不会触发 scroll，
+      // 因此不会把“自动滚动”误关掉。
+      state.atBottom = nearBottom(timeline, 80);
+      state.autoFollow = state.atBottom;
       if (state.atBottom) state.newWhileAway = false;
+      updateAutoScrollButton();
       updateBackLatest();
     }, { passive: true });
+    timeline.addEventListener("wheel", (event) => {
+      if (event.deltaY < 0 && state.autoFollow) {
+        setAutoFollow(false, { scroll: false });
+      }
+    }, { passive: true });
+    // 更新回答时（innerHTML/文本变化）由观察器兜底跟随，避免 token 渲染
+    // 与 requestAnimationFrame 节流之间的时序漏掉最后一次滚动。
+    new MutationObserver(() => {
+      if (state.autoFollow) scrollToBottom(timeline);
+    }).observe(timeline, { childList: true, subtree: true, characterData: true });
     $("#transcriptList").addEventListener("scroll", () => {
       const list = $("#transcriptList");
       state.followTranscript = nearBottom(list);
@@ -1921,6 +1976,7 @@
     $("#clear").onclick = clearContext;
     $("#send").onclick = sendManual;
     $("#cancelAnswer").onclick = cancelActive;
+    $("#autoScroll").onclick = () => setAutoFollow(!state.autoFollow);
     $("#manual").addEventListener("input", autoResizeComposer);
     $("#manual").addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.shiftKey) {
@@ -2010,6 +2066,7 @@
 
     connectEvents();
     autoResizeComposer();
+    updateAutoScrollButton();
     $("#manual").focus();
   }
 

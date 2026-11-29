@@ -22,7 +22,7 @@
 
 ## 快速开始（直接使用）
 
-1. 打开 [Releases](https://github.com/2207710825-debug/interview-monkey/releases/latest)，下载 `InterviewMonkey-v1.2.1.exe`（或对应最新版本）。
+1. 打开 [Releases](https://github.com/2207710825-debug/interview-monkey/releases/latest)，下载 `InterviewMonkey-v1.2.2.exe`（或对应最新版本）。
 2. 系统要求：Windows 10/11 x64，已安装 **Microsoft Edge WebView2 Runtime**（Win11 通常自带）。
 3. 双击运行。首次使用在「模型设置」中填写 DeepSeek Key，或启动本地 Ollama 后选择 Ollama；不填 Key 也能使用本地规则兜底和练习题库。
 4. 需要实时问答时，在「智能问答」页选择音源（系统声音 / 麦克风），点击开始监听。

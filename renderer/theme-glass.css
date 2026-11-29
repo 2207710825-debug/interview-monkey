@@ -43,7 +43,7 @@ h1, h2, h3, h4, .question, .sec-title, .brand b, .ai-curq, .ai-card-a {
   border: 1px solid rgba(198, 216, 244, .20);
   border-radius: 16px;
   background: transparent;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .05);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .30), inset 0 1px 0 rgba(255, 255, 255, .05);
 }
 body.maximized .app {
   margin: 0;
@@ -57,8 +57,9 @@ body.maximized .app {
   width: 176px;
   min-width: 176px;
   padding: 13px 9px 11px;
-  background: rgba(8, 15, 27, calc(var(--glass-alpha) + .08)) !important;
+  background: rgba(8, 15, 27, calc(var(--glass-alpha) * .72)) !important;
   border-right: 1px solid var(--line) !important;
+  backdrop-filter: blur(18px);
 }
 .brand {
   gap: 9px;
@@ -127,8 +128,9 @@ body.maximized .app {
 }
 
 /* ===== 紧凑工具栏 ===== */
-.main {
-  background: transparent;
+.main,
+.content {
+  background: transparent !important;
 }
 .topbar {
   display: flex;
@@ -140,7 +142,7 @@ body.maximized .app {
   padding: 0 8px 0 12px;
   position: relative;
   z-index: 50;
-  background: rgba(8, 15, 27, calc(var(--glass-alpha) + .04)) !important;
+  background: rgba(8, 15, 27, calc(var(--glass-alpha) * .72)) !important;
   border-bottom: 1px solid var(--line) !important;
   backdrop-filter: blur(18px);
 }
