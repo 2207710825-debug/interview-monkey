@@ -305,6 +305,10 @@
   .glass-panel input[type=range]{background:transparent;display:block;width:100%;margin:12px 0 7px;accent-color:var(--brand);}
   .glass-panel small{display:block;color:var(--sub);font-size:11px;line-height:1.5;}
 
+  /* 窗体背景由 DesktopBackdrop 直接设置到 WinForms BackgroundImage，
+     页面只保留透明层，避免 WebView2 透明 canvas 露出白底。 */
+  .app{position:relative;z-index:1;}
+
 </style>
 <link rel="stylesheet" href="theme-glass.css">
 </head>

@@ -2,17 +2,16 @@
 """本机桌面背景采样（伪透明）。
 
 Windows 上 pywebview/WebView2 的顶层窗口没有可靠的逐像素透明：页面即使
-写成 transparent，窗口客户区仍会露出一块不透明底色。这里利用应用已经
-设置的 ``WDA_EXCLUDEFROMCAPTURE``（窗口不进入屏幕捕获）采样窗口背后的
-桌面，把采样图作为页面背景。这样看起来就是真正的玻璃透明，而且不会把
-应用自身拍进背景造成递归。
+写成 transparent，窗口客户区仍会露出一块不透明底色（通常是窗体白底）。
+这里利用应用已经设置的 ``WDA_EXCLUDEFROMCAPTURE``（窗口不进入屏幕捕获）
+采样窗口背后的桌面，把采样图设置为 **WinForms 窗体背景**。页面的透明
+区域直接看到窗体背景，因此不会再把白底/灰底当成“不透明背景”。
 
-图片只在本进程内存和页面 DOM 中出现，不落盘、不上传。窗口移动、缩放
+图片只在本进程内存和窗体背景中使用，不落盘、不上传。窗口移动、缩放
 或背后的窗口变化时，下一次采样会自动更新。
 """
 from __future__ import annotations
 
-import base64
 import ctypes
 import hashlib
 import threading
@@ -44,6 +43,7 @@ class DesktopBackdrop:
         self.logger = logger or (lambda _message: None)
         self._reported_unprotected = False
         self._reported_capture_error = False
+        self._reported_apply_error = False
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._last_hash = b""
@@ -82,6 +82,50 @@ class DesktopBackdrop:
         if self.guard is None:
             return False
         return bool(getattr(self.guard, "capture_excluded", False))
+
+    def _apply_form_background(self, raw: bytes | None) -> bool:
+        """把采样图放到窗体背景（而不是页面 CSS）。
+
+        WebView2 的透明 canvas 在部分机器上会露出窗体白底；把图片设成
+        WinForms 的 BackgroundImage 后，页面/iframe 的透明区域会显示它，
+        比 data-URL CSS 更可靠，也不会每帧发送几百 KB 的 JS 字符串。
+        """
+        try:
+            from System import Action
+            from System.Drawing import Bitmap, Color, Image
+            from System.IO import MemoryStream
+            from System.Windows.Forms import ImageLayout
+
+            form = self.window.native
+            if form is None:
+                return False
+
+            def apply():
+                if raw:
+                    stream = MemoryStream(raw)
+                    source = Image.FromStream(stream)
+                    image = Bitmap(source)
+                    source.Dispose()
+                    stream.Dispose()
+                    old = form.BackgroundImage
+                    form.BackgroundImage = image
+                    form.BackgroundImageLayout = ImageLayout.Stretch
+                    if old is not None:
+                        try:
+                            old.Dispose()
+                        except Exception:
+                            pass
+                else:
+                    # 采样尚未就绪时至少是深色玻璃，而不是刺眼的窗体白底。
+                    form.BackColor = Color.FromArgb(7, 13, 24)
+
+            form.Invoke(Action(apply))
+            return True
+        except Exception as exc:
+            if not self._reported_apply_error:
+                self.logger("[backdrop] 窗体背景应用失败: %s" % type(exc).__name__)
+                self._reported_apply_error = True
+            return False
 
     def _capture(self, hwnd: int) -> Optional[tuple[int, int, bytes]]:
         from System.Drawing import Bitmap, Graphics, Size
@@ -123,6 +167,11 @@ class DesktopBackdrop:
                     pass
 
     def _run(self) -> None:
+        # 先把窗体底色压暗，避免采样/窗口初始化期间闪出 WinForms 白底。
+        for _ in range(20):
+            if self._apply_form_background(None):
+                break
+            time.sleep(0.1)
         # 等待窗口保护生效；只有窗口被排除在屏幕捕获之外，采样才不会
         # 把应用自身拍进背景。保护失败时宁可保持原样，也不做递归采样。
         deadline = time.monotonic() + 8.0
@@ -134,6 +183,7 @@ class DesktopBackdrop:
             self.logger("[backdrop] 窗口未被排除在屏幕捕获之外，跳过桌面采样")
             return
         self.logger("[backdrop] 桌面背景采样已启动")
+        self._apply_form_background(None)
 
         while not self._stop.is_set():
             if not self._guard_ready():
@@ -153,17 +203,6 @@ class DesktopBackdrop:
                     _width, _height, raw = captured
                     digest = hashlib.sha1(raw).digest()
                     if digest != self._last_hash:
-                        self._last_hash = digest
-                        encoded = base64.b64encode(raw).decode("ascii")
-                        script = (
-                            "(()=>{const h=document.documentElement;"
-                            "h.style.backgroundImage='url(data:image/jpeg;base64," + encoded + ")';"
-                            "h.style.backgroundSize='100% 100%';"
-                            "h.style.backgroundRepeat='no-repeat';"
-                            "h.style.backgroundPosition='top left';})()"
-                        )
-                        try:
-                            self.window.evaluate_js(script)
-                        except Exception:
-                            return
+                        if self._apply_form_background(raw):
+                            self._last_hash = digest
             self._stop.wait(self.interval)
