@@ -15,6 +15,7 @@ import os
 import sys
 import json
 import time
+import ctypes
 import threading
 import webview
 
@@ -110,6 +111,54 @@ def _push(js_code):
             webview.windows[0].evaluate_js(js_code)
     except Exception:
         pass
+
+
+def _apply_taskbar_icon_visible(visible: bool) -> dict:
+    """显示/隐藏主窗口在任务栏和 Alt-Tab 中的图标。
+
+    WS_EX_TOOLWINDOW 会让窗口从任务栏和 Alt-Tab 消失；改扩展样式后
+    SetWindowPos(SWP_FRAMECHANGED) + 一次隐藏/显示用于刷新任务栏缓存。
+    该操作只影响任务栏可见性，不改变窗口是否仍在运行。
+    """
+    try:
+        windows = webview.windows
+        if not windows:
+            return {"ok": False, "visible": None, "error": "窗口尚未创建"}
+        native = windows[0].native
+        hwnd = int(native.Handle.ToInt64())
+        user32 = ctypes.windll.user32
+        user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_long]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowPos.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, ctypes.c_uint,
+        ]
+        user32.SetWindowPos.restype = ctypes.c_bool
+
+        GWL_EXSTYLE = -20
+        WS_EX_TOOLWINDOW = 0x00000080
+        WS_EX_APPWINDOW = 0x00040000
+        style = int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE))
+        if visible:
+            style = (style & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW
+        else:
+            style = (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
+        user32.SetWindowPos(
+            hwnd, None, 0, 0, 0, 0,
+            0x0001 | 0x0002 | 0x0004 | 0x0020,  # NOSIZE|NOMOVE|NOZORDER|FRAMECHANGED
+        )
+        # 任务栏按钮的创建/移除依赖窗口重新显示一次；最小化时不要把它唤醒。
+        if not user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 0)  # SW_HIDE
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        _log("[taskbar] icon %s" % ("shown" if visible else "hidden"))
+        return {"ok": True, "visible": bool(visible)}
+    except Exception as exc:
+        _log("[taskbar] toggle failed: %s" % exc)
+        return {"ok": False, "visible": None, "error": str(exc)}
 
 
 class Api:
@@ -223,6 +272,8 @@ class Api:
         }
         if "top_k" in cfg:
             patch["top_k"] = cfg.get("top_k")
+        if "hide_taskbar_icon" in cfg:
+            patch["hide_taskbar_icon"] = bool(cfg.get("hide_taskbar_icon"))
 
         self.cfg = self.store.save(patch)
         self.assistant.top_k = self.cfg.get("top_k", 3)
@@ -1102,6 +1153,27 @@ class Api:
         windows[0].destroy()
         return True
 
+    def apply_taskbar_icon_setting(self):
+        """按持久化设置应用任务栏图标可见性。"""
+        hidden = bool(self.store.get("hide_taskbar_icon", True))
+        return _apply_taskbar_icon_visible(not hidden)
+
+    def get_taskbar_icon(self):
+        hidden = bool(self.store.get("hide_taskbar_icon", True))
+        return {"ok": True, "visible": not hidden, "hidden": hidden}
+
+    def set_taskbar_icon_visible(self, visible=True):
+        result = _apply_taskbar_icon_visible(bool(visible))
+        if result.get("ok"):
+            self.cfg = self.store.save({"hide_taskbar_icon": not bool(visible)})
+            result["hidden"] = bool(self.cfg.get("hide_taskbar_icon"))
+        return result
+
+    def toggle_taskbar_icon(self):
+        hidden = bool(self.store.get("hide_taskbar_icon", True))
+        # hidden=True -> 切换为显示；hidden=False -> 切换为隐藏。
+        return self.set_taskbar_icon_visible(hidden)
+
 
 class GlobalWindowHotkeys:
     """注册 Windows 全局快捷键，让最小化后也能恢复窗口。"""
@@ -1113,11 +1185,13 @@ class GlobalWindowHotkeys:
     MOD_NOREPEAT = 0x4000
     HOTKEY_MINIMIZE = 1
     HOTKEY_RESTORE = 2
+    HOTKEY_TASKBAR = 3
 
-    def __init__(self, window, title, logger=_log):
+    def __init__(self, window, title, logger=_log, on_toggle_taskbar=None):
         self.window = window
         self.title = title
         self.logger = logger
+        self.on_toggle_taskbar = on_toggle_taskbar
         self._thread_id = 0
         self._thread = None
 
@@ -1173,6 +1247,7 @@ class GlobalWindowHotkeys:
         for hotkey_id, virtual_key, label in (
             (self.HOTKEY_MINIMIZE, 0x28, "Ctrl+Shift+Down"),
             (self.HOTKEY_RESTORE, 0x26, "Ctrl+Shift+Up"),
+            (self.HOTKEY_TASKBAR, 0x48, "Ctrl+Shift+H"),
         ):
             ctypes.set_last_error(0)
             if user32.RegisterHotKey(None, hotkey_id, modifiers, virtual_key):
@@ -1199,6 +1274,8 @@ class GlobalWindowHotkeys:
                         if hwnd:
                             user32.ShowWindow(hwnd, 9)  # SW_RESTORE
                             user32.SetForegroundWindow(hwnd)
+                    elif msg.wParam == self.HOTKEY_TASKBAR and self.on_toggle_taskbar:
+                        self.on_toggle_taskbar()
                 except Exception as exc:
                     self.logger("[hotkey] action failed id=%s error=%s" % (msg.wParam, exc))
         finally:
@@ -1277,7 +1354,11 @@ def main():
     )
     main_window.events.maximized += lambda: api._apply_window_maximized_state(True)
     main_window.events.restored += lambda: api._apply_window_maximized_state(False)
-    window_hotkeys = GlobalWindowHotkeys(main_window, window_title, logger=_log)
+    main_window.events.shown += lambda: api.apply_taskbar_icon_setting()
+    window_hotkeys = GlobalWindowHotkeys(
+        main_window, window_title, logger=_log,
+        on_toggle_taskbar=api.toggle_taskbar_icon,
+    )
     main_window.events.closed += window_hotkeys.stop
     window_hotkeys.start()
     # before_show 阶段先保护再显示；恢复、跨屏和句柄重建后由后台巡检重申。

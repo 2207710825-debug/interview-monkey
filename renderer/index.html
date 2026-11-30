@@ -367,6 +367,7 @@
         <button class="tb-btn tb-icon" id="btnGestureControl" type="button" aria-pressed="false" title="开启手势控制（会读取摄像头；关闭或退出时释放）">✋</button>
         <span id="gestureStatus" class="gesture-status" role="status" aria-live="polite">手势关</span>
         <button class="tb-btn tb-icon" id="btnTop" title="窗口置顶">📌</button>
+        <button class="tb-btn tb-icon" id="btnTaskbar" title="隐藏/显示任务栏图标 (Ctrl+Shift+H)">◌</button>
         <div class="tb-drag pywebview-drag-region" title="拖动窗口"></div>
         <div class="win-controls">
           <button class="win-btn" id="chipMinimize" type="button" title="最小化 (Ctrl+Shift+↓)">—</button>
@@ -740,6 +741,27 @@ const btnTop=$("#btnTop");
 btnTop.onclick=async()=>{
   if(!(window.pywebview&&window.pywebview.api)){ alert("请在桌面 App（面试猴.exe）中使用窗口置顶"); return; }
   try{ const on=await window.pywebview.api.toggle_topmost(); btnTop.classList.toggle("on", !!on); btnTop.title = on?"已置顶":"窗口置顶"; }catch(e){}
+};
+/* 任务栏图标：默认按配置隐藏；此按钮和 Ctrl+Shift+H 都可切换。 */
+const btnTaskbar=$("#btnTaskbar");
+function paintTaskbarButton(visible){
+  if(!btnTaskbar) return;
+  btnTaskbar.textContent=visible?"◉":"◌";
+  btnTaskbar.title=visible
+    ? "任务栏图标已显示（点击隐藏，Ctrl+Shift+H）"
+    : "任务栏图标已隐藏（点击显示，Ctrl+Shift+H）";
+  btnTaskbar.classList.toggle("on", !visible);
+}
+async function refreshTaskbarButton(){
+  if(!(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_taskbar_icon)) return;
+  try{ const r=await window.pywebview.api.get_taskbar_icon(); paintTaskbarButton(!!(r&&r.visible)); }catch(e){}
+}
+if(btnTaskbar) btnTaskbar.onclick=async()=>{
+  if(!(window.pywebview&&window.pywebview.api&&window.pywebview.api.toggle_taskbar_icon)) return;
+  try{
+    const r=await window.pywebview.api.toggle_taskbar_icon();
+    if(r && r.ok){ paintTaskbarButton(!!r.visible); }
+  }catch(e){ alert("任务栏图标切换失败："+(e.message||e)); }
 };
 async function minimizeAppWindow(){
   if(!(window.pywebview&&window.pywebview.api&&window.pywebview.api.minimize_window)){
@@ -2066,6 +2088,7 @@ async function aiBoot(){
     }
     aiLoadStatus();
     aiLoadHistory();   /* 启动时恢复最近会话 */
+    refreshTaskbarButton();
   }catch(e){}
 }
 window.addEventListener("pywebviewready", ()=>{ try{ $("#srState").innerHTML=srStateText(); aiBoot(); }catch(e){} try{ loadLocalPracticeBank(); }catch(e){} });

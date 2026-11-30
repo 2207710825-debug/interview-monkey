@@ -33,6 +33,9 @@ DEFAULTS = {
     "model": "",
     "ollama_model": "",
     "top_k": 3,
+    # 默认隐藏任务栏按钮：本应用常作为悬浮辅助窗使用；Ctrl+Shift+H
+    # 或标题栏 ◌ 按钮可随时恢复。
+    "hide_taskbar_icon": True,
 }
 
 
@@ -120,4 +123,5 @@ class ConfigStore:
             "model": self._cfg["model"],
             "ollama_model": self._cfg["ollama_model"],
             "top_k": self._cfg["top_k"],
+            "hide_taskbar_icon": bool(self._cfg["hide_taskbar_icon"]),
         }
