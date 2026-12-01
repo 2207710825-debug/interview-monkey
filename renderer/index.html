@@ -666,13 +666,16 @@ function fmt(sec){ const m=String(Math.floor(sec/60)).padStart(2,"0"); const s=S
 /* 模块切换（会议=1 纪要=2 解答=3 陪练=4） */
 const NAV_MAP = {live:"live", summary:"summary", qa:"qa", meetings:"meetings", ai:"ai", cfg:"cfg", practice:"practice", bank:"bank", review:"review", about:"about"};
 const GLASS_STORAGE_KEY="面试猴:background-alpha";
+const CONTENT_STORAGE_KEY="面试猴:realtime-content-alpha";
 const GLASS_MIN=150, GLASS_MAX=230;
 const glassAlphaSlider=$("#glassAlpha"), glassReadout=$("#glassReadout"), glassPercent=$("#glassPercent");
 let glassAlphaValue=178;
+let contentAlphaValue=178;
 function syncGlassOpacityToFrame(){
   const frame=$("#aiRealtimeFrame");
   if(frame&&frame.contentWindow){
     frame.contentWindow.postMessage({type:"interviewmonkey-glass-alpha",value:glassAlphaValue},"*");
+    frame.contentWindow.postMessage({type:"interviewmonkey-content-alpha",value:contentAlphaValue},"*");
   }
 }
 function applyGlassOpacity(value,persist=true){
@@ -688,6 +691,7 @@ function applyGlassOpacity(value,persist=true){
   syncGlassOpacityToFrame();
 }
 try{ glassAlphaValue=Number.parseInt(localStorage.getItem(GLASS_STORAGE_KEY)||"178",10)||178; }catch(e){}
+try{ contentAlphaValue=Number.parseInt(localStorage.getItem(CONTENT_STORAGE_KEY)||String(glassAlphaValue),10)||glassAlphaValue; }catch(e){}
 applyGlassOpacity(glassAlphaValue,false);
 glassAlphaSlider.addEventListener("input",()=>applyGlassOpacity(glassAlphaSlider.value));
 window.addEventListener("message",event=>{
@@ -696,6 +700,12 @@ window.addEventListener("message",event=>{
   if(event.data.type==="mh-glass-alpha-change"){
     const value=Number.parseInt(event.data.value,10);
     if(Number.isFinite(value)) applyGlassOpacity(value,true);
+  }else if(event.data.type==="mh-content-alpha-change"){
+    const value=Number.parseInt(event.data.value,10);
+    if(Number.isFinite(value)){
+      contentAlphaValue=Math.min(GLASS_MAX,Math.max(GLASS_MIN,value));
+      try{ localStorage.setItem(CONTENT_STORAGE_KEY,String(contentAlphaValue)); }catch(e){}
+    }
   }
 });
 const glassPanel=$("#glassPanel"), glassButton=$("#btnGlass");

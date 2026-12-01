@@ -237,11 +237,11 @@
     </div>
     <div class="bar-actions">
       <div class="bg-control">
-        <button id="bgToggle" type="button" class="small bg-toggle" aria-expanded="false" aria-controls="bgPanel" title="调整背景不透明度">◐ <span id="bgReadout">70%</span></button>
+        <button id="bgToggle" type="button" class="small bg-toggle" aria-expanded="false" aria-controls="bgPanel" title="调整上方回答区不透明度（底部状态栏不变）">◐ <span id="bgReadout">70%</span></button>
         <div id="bgPanel" class="bg-panel hidden">
-          <label for="bgAlpha">背景不透明度 <span id="bgPercent">70%</span></label>
+          <label for="bgAlpha">回答区不透明度 <span id="bgPercent">70%</span></label>
           <input id="bgAlpha" type="range" min="150" max="230" step="1" value="178">
-          <small>数值越大，玻璃面板越不透明；桌面背景始终可见。</small>
+          <small>只调节上方问答/上下文文本区，底部状态栏保持不变。</small>
         </div>
       </div>
       <button id="autoScroll" type="button" class="small auto-scroll on" aria-pressed="true" title="新回答到达时自动滚到最新">自动滚动：开</button>
@@ -331,10 +331,17 @@
 
   const GLASS_MIN = 150;
   const GLASS_MAX = 230;
-  function setGlassAlpha(value, options = {}) {
+  function clampAlpha(value) {
     const parsed = Number.parseInt(value, 10);
-    const alpha = Math.min(GLASS_MAX, Math.max(GLASS_MIN, Number.isFinite(parsed) ? parsed : 178));
-    document.documentElement.style.setProperty("--glass-alpha", (alpha / 255).toFixed(3));
+    return Math.min(GLASS_MAX, Math.max(GLASS_MIN, Number.isFinite(parsed) ? parsed : 178));
+  }
+  function setContentAlpha(value, options = {}) {
+    const alpha = clampAlpha(value);
+    // 只作用于上方问答/上下文文本区；底部 status-dock 不受影响。
+    const workspace = document.getElementById("workspace");
+    if (workspace) {
+      workspace.style.setProperty("--glass-alpha", (alpha / 255).toFixed(3));
+    }
     const slider = document.getElementById("bgAlpha");
     const readout = document.getElementById("bgReadout");
     const percent = document.getElementById("bgPercent");
@@ -344,15 +351,21 @@
     if (percent) percent.textContent = label;
     if (options.notifyParent && window.parent !== window) {
       try {
-        window.parent.postMessage({ type: "mh-glass-alpha-change", value: alpha }, "*");
+        window.parent.postMessage({ type: "mh-content-alpha-change", value: alpha }, "*");
       } catch (error) { /* ignore */ }
     }
+  }
+  function setRootAlpha(value) {
+    // 父窗口的全局玻璃透明度仍可影响页脚；内容区用 workspace 自己的变量。
+    document.documentElement.style.setProperty("--glass-alpha", (clampAlpha(value) / 255).toFixed(3));
   }
 
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent || !event.data) return;
     if (event.data.type === "interviewmonkey-glass-alpha") {
-      setGlassAlpha(event.data.value);
+      setRootAlpha(event.data.value);
+    } else if (event.data.type === "interviewmonkey-content-alpha") {
+      setContentAlpha(event.data.value);
     }
   });
 
@@ -2127,7 +2140,7 @@
       bgToggleEl.setAttribute("aria-expanded", String(show));
     };
     bgAlphaEl.addEventListener("input", () => {
-      setGlassAlpha(bgAlphaEl.value, { notifyParent: true });
+      setContentAlpha(bgAlphaEl.value, { notifyParent: true });
     });
     document.addEventListener("click", (event) => {
       if (!bgPanelEl.classList.contains("hidden") && !event.target.closest(".bg-control")) {
@@ -2137,7 +2150,7 @@
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") closeBgPanel();
     });
-    setGlassAlpha(bgAlphaEl.value);
+    setContentAlpha(bgAlphaEl.value);
   }
 
   init();
