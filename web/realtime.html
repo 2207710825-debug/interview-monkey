@@ -57,6 +57,18 @@
     .mode-badge{display:inline-flex;align-items:center;gap:4px;padding:7px 10px;border:1px solid rgba(97,218,251,.35);border-radius:9px;color:var(--accent);font-size:12px;background:rgba(97,218,251,calc(.06 * var(--glass-alpha)));white-space:nowrap}
     .auto-scroll{color:var(--muted);border-color:var(--line);white-space:nowrap}
     .auto-scroll.on{color:var(--accent);border-color:rgba(97,218,251,.42);background:rgba(97,218,251,calc(.10 * var(--glass-alpha)))}
+    .bg-control{position:relative;display:inline-flex;align-items:center}
+    .bg-toggle{display:inline-flex;align-items:center;gap:5px;color:var(--muted);border-color:var(--line);white-space:nowrap}
+    .bg-toggle[aria-expanded="true"],.bg-toggle:hover{color:var(--accent);border-color:rgba(97,218,251,.42)}
+    .bg-toggle span{font-variant-numeric:tabular-nums;color:var(--text)}
+    .bg-panel{
+      position:absolute;left:0;right:auto;bottom:calc(100% + 9px);z-index:80;width:250px;padding:12px;
+      border:1px solid rgba(97,218,251,.30);border-radius:11px;
+      background:rgba(12,22,38,.97);box-shadow:0 16px 40px rgba(0,0,0,.45);color:var(--text);
+    }
+    .bg-panel label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:650;color:var(--text)}
+    .bg-panel input[type=range]{display:block;width:100%;margin:11px 0 7px;accent-color:var(--accent);background:transparent}
+    .bg-panel small{display:block;color:var(--muted-2);font-size:10.5px;line-height:1.55}
     .metrics{color:var(--muted);white-space:nowrap}
     .metrics b{color:var(--text)}
     main{flex:1 1 auto;min-height:0;display:flex;position:relative;overflow:hidden;background:transparent;order:1}
@@ -224,6 +236,14 @@
       <span class="metrics">TTFT <b id="ttft">--</b> ms · 端到端 <b id="e2e">--</b> ms</span>
     </div>
     <div class="bar-actions">
+      <div class="bg-control">
+        <button id="bgToggle" type="button" class="small bg-toggle" aria-expanded="false" aria-controls="bgPanel" title="调整背景不透明度">◐ <span id="bgReadout">70%</span></button>
+        <div id="bgPanel" class="bg-panel hidden">
+          <label for="bgAlpha">背景不透明度 <span id="bgPercent">70%</span></label>
+          <input id="bgAlpha" type="range" min="150" max="230" step="1" value="178">
+          <small>数值越大，玻璃面板越不透明；桌面背景始终可见。</small>
+        </div>
+      </div>
       <button id="autoScroll" type="button" class="small auto-scroll on" aria-pressed="true" title="新回答到达时自动滚到最新">自动滚动：开</button>
       <div class="mode-switch" role="group" aria-label="视图模式">
         <button id="modeChat" type="button" class="active">问答模式</button>
@@ -309,10 +329,31 @@
 (() => {
   "use strict";
 
+  const GLASS_MIN = 150;
+  const GLASS_MAX = 230;
+  function setGlassAlpha(value, options = {}) {
+    const parsed = Number.parseInt(value, 10);
+    const alpha = Math.min(GLASS_MAX, Math.max(GLASS_MIN, Number.isFinite(parsed) ? parsed : 178));
+    document.documentElement.style.setProperty("--glass-alpha", (alpha / 255).toFixed(3));
+    const slider = document.getElementById("bgAlpha");
+    const readout = document.getElementById("bgReadout");
+    const percent = document.getElementById("bgPercent");
+    const label = Math.round((alpha / 255) * 100) + "%";
+    if (slider) slider.value = String(alpha);
+    if (readout) readout.textContent = label;
+    if (percent) percent.textContent = label;
+    if (options.notifyParent && window.parent !== window) {
+      try {
+        window.parent.postMessage({ type: "mh-glass-alpha-change", value: alpha }, "*");
+      } catch (error) { /* ignore */ }
+    }
+  }
+
   window.addEventListener("message", (event) => {
-    if (event.source !== window.parent || !event.data || event.data.type !== "interviewmonkey-glass-alpha") return;
-    const value = Math.min(230, Math.max(60, Number.parseInt(event.data.value, 10) || 178));
-    document.documentElement.style.setProperty("--glass-alpha", (value / 255).toFixed(3));
+    if (event.source !== window.parent || !event.data) return;
+    if (event.data.type === "interviewmonkey-glass-alpha") {
+      setGlassAlpha(event.data.value);
+    }
   });
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -2068,6 +2109,35 @@
     autoResizeComposer();
     updateAutoScrollButton();
     $("#manual").focus();
+  }
+
+  const bgToggleEl = document.getElementById("bgToggle");
+  const bgPanelEl = document.getElementById("bgPanel");
+  const bgAlphaEl = document.getElementById("bgAlpha");
+  function closeBgPanel() {
+    if (!bgPanelEl || !bgToggleEl) return;
+    bgPanelEl.classList.add("hidden");
+    bgToggleEl.setAttribute("aria-expanded", "false");
+  }
+  if (bgToggleEl && bgPanelEl && bgAlphaEl) {
+    bgToggleEl.onclick = (event) => {
+      event.stopPropagation();
+      const show = bgPanelEl.classList.contains("hidden");
+      bgPanelEl.classList.toggle("hidden", !show);
+      bgToggleEl.setAttribute("aria-expanded", String(show));
+    };
+    bgAlphaEl.addEventListener("input", () => {
+      setGlassAlpha(bgAlphaEl.value, { notifyParent: true });
+    });
+    document.addEventListener("click", (event) => {
+      if (!bgPanelEl.classList.contains("hidden") && !event.target.closest(".bg-control")) {
+        closeBgPanel();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeBgPanel();
+    });
+    setGlassAlpha(bgAlphaEl.value);
   }
 
   init();

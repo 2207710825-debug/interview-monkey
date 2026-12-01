@@ -690,6 +690,14 @@ function applyGlassOpacity(value,persist=true){
 try{ glassAlphaValue=Number.parseInt(localStorage.getItem(GLASS_STORAGE_KEY)||"178",10)||178; }catch(e){}
 applyGlassOpacity(glassAlphaValue,false);
 glassAlphaSlider.addEventListener("input",()=>applyGlassOpacity(glassAlphaSlider.value));
+window.addEventListener("message",event=>{
+  const frame=$("#aiRealtimeFrame");
+  if(!frame || event.source!==frame.contentWindow || !event.data) return;
+  if(event.data.type==="mh-glass-alpha-change"){
+    const value=Number.parseInt(event.data.value,10);
+    if(Number.isFinite(value)) applyGlassOpacity(value,true);
+  }
+});
 const glassPanel=$("#glassPanel"), glassButton=$("#btnGlass");
 glassButton.onclick=event=>{
   event.stopPropagation();
