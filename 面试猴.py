@@ -22,6 +22,40 @@ import webview
 from engine.window_security import WindowSecurityGuard
 
 
+WINDOW_TITLE = "面试猴 · 会议实时总结助手"
+_SINGLE_INSTANCE_MUTEX = None
+
+
+def _ensure_single_instance() -> bool:
+    """同一用户会话只允许一个桌面实例。
+
+    这个应用常被当成悬浮窗使用，重复双击会同时启动多套 WebView2、ASR
+    模型和知识索引，既造成任务栏出现 (2)，也会把 16G 机器压到换页，
+    表现为窗口拖动卡顿。已有实例时直接恢复它的窗口并退出新进程。
+    """
+    global _SINGLE_INSTANCE_MUTEX
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [
+            ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p,
+        ]
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        ctypes.set_last_error(0)
+        handle = kernel32.CreateMutexW(
+            None, False, "Local\\InterviewMonkey.Desktop.SingleInstance",
+        )
+        if not handle:
+            return True
+        _SINGLE_INSTANCE_MUTEX = handle
+        if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS
+            return True
+        _log("[single-instance] existing mutex, exiting")
+        return False
+    except Exception as exc:
+        _log("[single-instance] guard failed: %s" % exc)
+        return True
+
+
 def _log(msg):
     """P7 调试日志：写 %APPDATA%/InterviewMonkey/app.log 并同步 stdout。
 
@@ -1335,6 +1369,8 @@ def _show_fatal(title, message):
 
 
 def main():
+    if not _ensure_single_instance():
+        return 0
     # WebView2 会继承系统代理，导致 127.0.0.1 也被代理转发、页面打不开；
     # 必须让浏览器进程绕过代理，才能用本地 http 提供服务（安全上下文）。
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--no-proxy-server")
@@ -1371,7 +1407,7 @@ def main():
     )
     api.preheat_asr()
     api.preheat_llm()
-    window_title = "面试猴 · 会议实时总结助手"
+    window_title = WINDOW_TITLE
     # 无边框透明窗口靠页面自己画标题栏；只让明确标注的拖拽区移动窗口，
     # 避免拖动滑块/按钮时误触发窗口移动。
     webview.settings["DRAG_REGION_SELECTOR"] = ".pywebview-drag-region"
