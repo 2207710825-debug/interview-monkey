@@ -760,6 +760,18 @@ btnTop.onclick=async()=>{
   if(!(window.pywebview&&window.pywebview.api)){ alert("请在桌面 App（面试猴.exe）中使用窗口置顶"); return; }
   try{ const on=await window.pywebview.api.toggle_topmost(); btnTop.classList.toggle("on", !!on); btnTop.title = on?"已置顶":"窗口置顶"; }catch(e){}
 };
+/* 原生窗口拖动：避免 pywebview 每个 mousemove 都走 JS→Python IPC。
+   捕获阶段拦截拖拽区，交给 Win32 WM_NCLBUTTONDOWN(HTCAPTION)。 */
+window.addEventListener("mousedown", event => {
+  if (event.button !== 0) return;
+  if (event.target.closest("button,input,select,textarea,a,.glass-panel,.no-drag")) return;
+  const region = event.target.closest(".pywebview-drag-region");
+  if (!region) return;
+  if (!(window.pywebview && window.pywebview.api && window.pywebview.api.start_window_drag)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  try { window.pywebview.api.start_window_drag(); } catch (e) {}
+}, true);
 /* 任务栏图标：默认按配置隐藏；此按钮和 Ctrl+Shift+H 都可切换。 */
 const btnTaskbar=$("#btnTaskbar");
 function paintTaskbarButton(visible){

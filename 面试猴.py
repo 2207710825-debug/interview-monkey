@@ -1075,6 +1075,42 @@ class Api:
         w.on_top = not getattr(w, "on_top", False)
         return bool(w.on_top)
 
+    def start_window_drag(self):
+        """用原生 Windows 标题栏拖拽，替代 JS mousemove 逐帧移动。
+
+        pywebview 的 drag-region 默认通过 JS → Python 桥接，每次 mousemove
+        都发一次 IPC；窗口较大或页面复杂时左右拖动会明显延迟。这里直接
+        在 UI 线程发送 WM_NCLBUTTONDOWN(HTCAPTION)，交给 DWM 原生移动。
+        """
+        windows = webview.windows
+        if not windows:
+            return {"ok": False, "error": "窗口尚未创建"}
+        try:
+            form = windows[0].native
+            hwnd = int(form.Handle.ToInt64())
+            user32 = ctypes.windll.user32
+            user32.ReleaseCapture.argtypes = []
+            user32.ReleaseCapture.restype = ctypes.c_bool
+            user32.SendMessageW.argtypes = [
+                ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p,
+            ]
+            user32.SendMessageW.restype = ctypes.c_void_p
+
+            def begin_move():
+                user32.ReleaseCapture()
+                # WM_NCLBUTTONDOWN = 0x00A1, HTCAPTION = 2
+                user32.SendMessageW(hwnd, 0x00A1, 2, 0)
+
+            if bool(getattr(form, "InvokeRequired", False)):
+                from System import Action
+                form.Invoke(Action(begin_move))
+            else:
+                begin_move()
+            return {"ok": True}
+        except Exception as exc:
+            _log("[window] native drag failed: %s" % exc)
+            return {"ok": False, "error": str(exc)}
+
     def minimize_window(self):
         """最小化主窗口，供顶部快捷键调用。"""
         windows = webview.windows
