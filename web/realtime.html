@@ -237,11 +237,11 @@
     </div>
     <div class="bar-actions">
       <div class="bg-control">
-        <button id="bgToggle" type="button" class="small bg-toggle" aria-expanded="false" aria-controls="bgPanel" title="调整上方回答区不透明度（底部状态栏不变）">◐ <span id="bgReadout">70%</span></button>
+        <button id="bgToggle" type="button" class="small bg-toggle" aria-expanded="false" aria-controls="bgPanel" title="调整发送框上方文本区不透明度（发送框和底部状态栏不变）">◐ <span id="bgReadout">70%</span></button>
         <div id="bgPanel" class="bg-panel hidden">
           <label for="bgAlpha">回答区不透明度 <span id="bgPercent">70%</span></label>
           <input id="bgAlpha" type="range" min="150" max="230" step="1" value="178">
-          <small>只调节上方问答/上下文文本区，底部状态栏保持不变。</small>
+          <small>只调节发送框上方的问答/上下文文本区；发送框和底部状态栏保持不变。</small>
         </div>
       </div>
       <button id="autoScroll" type="button" class="small auto-scroll on" aria-pressed="true" title="新回答到达时自动滚到最新">自动滚动：开</button>
@@ -337,10 +337,14 @@
   }
   function setContentAlpha(value, options = {}) {
     const alpha = clampAlpha(value);
-    // 只作用于上方问答/上下文文本区；底部 status-dock 不受影响。
-    const workspace = document.getElementById("workspace");
-    if (workspace) {
-      workspace.style.setProperty("--glass-alpha", (alpha / 255).toFixed(3));
+    // 只作用于发送框上方的问答/上下文文本区；发送框和底部 status-dock 不受影响。
+    const targets = [
+      document.getElementById("timeline"),
+      document.getElementById("contextSidebar"),
+      document.querySelector(".view-banner"),
+    ].filter(Boolean);
+    for (const target of targets) {
+      target.style.setProperty("--glass-alpha", (alpha / 255).toFixed(3));
     }
     const slider = document.getElementById("bgAlpha");
     const readout = document.getElementById("bgReadout");
@@ -356,7 +360,7 @@
     }
   }
   function setRootAlpha(value) {
-    // 父窗口的全局玻璃透明度仍可影响页脚；内容区用 workspace 自己的变量。
+    // 父窗口的全局玻璃透明度仍可影响发送框和页脚；上方文本区单独控制。
     document.documentElement.style.setProperty("--glass-alpha", (clampAlpha(value) / 255).toFixed(3));
   }
 
