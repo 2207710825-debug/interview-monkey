@@ -81,7 +81,11 @@
     .view-banner button{color:var(--warn);border-color:rgba(255,189,91,.45)}
     .timeline{
       flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
-      padding:10px clamp(16px,4.5vw,48px) 14px;background:transparent;
+      padding:10px clamp(16px,4.5vw,48px) 14px;
+      /* 发送框上方的整块问答区都随 ◐ 滑块变化，而不是只变问答卡片。 */
+      background:linear-gradient(180deg,
+        rgba(8,14,24,calc(var(--glass-alpha) * .30)),
+        rgba(8,14,24,calc(var(--glass-alpha) * .46)));
       scrollbar-width:thin;scrollbar-color:rgba(143,161,189,.62) transparent;
     }
     .timeline::-webkit-scrollbar,.tab-panel::-webkit-scrollbar{width:10px;height:10px}
