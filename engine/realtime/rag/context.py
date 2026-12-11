@@ -38,9 +38,16 @@ class ConversationContext:
 
 
 class PromptContextManager:
-    def __init__(self, system_prompt_path: str | Path, conversation: ConversationContext | None = None):
+    def __init__(
+        self,
+        system_prompt_path: str | Path,
+        conversation: ConversationContext | None = None,
+        *,
+        personal_profile: str = "",
+    ):
         self.system_prompt = Path(system_prompt_path).read_text(encoding="utf-8").strip()
         self.conversation = conversation or ConversationContext()
+        self.personal_profile = str(personal_profile or "").strip()
 
     @staticmethod
     def _references(chunks: Sequence[Chunk]) -> str:
@@ -73,7 +80,13 @@ class PromptContextManager:
                 f"{item.speaker_id or item.channel.value}: {item.text.strip()}"
                 for item in recent if item.kind is TranscriptKind.FINAL and item.text.strip()
             )
-            dynamic = [self._references(chunks)]
+            dynamic = []
+            if self.personal_profile:
+                dynamic.append(
+                    "【候选人简历背景（仅用于个性化举例；问题与经历无关时不要提，"
+                    "不要编造简历外经历，不要输出联系方式）】\n" + self.personal_profile
+                )
+            dynamic.append(self._references(chunks))
             if summary:
                 dynamic.append("【近期对话摘要】\n" + summary)
             if history:

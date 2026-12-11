@@ -57,6 +57,27 @@ class TestNotesLoader(unittest.TestCase):
             )
             self.assertTrue(any("U-Net" in chunk.text for chunk in chunks))
 
+    def test_loads_resume_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            knowledge = Path(directory) / "InterviewMonkey" / "knowledge"
+            knowledge.mkdir(parents=True)
+            (knowledge / "resume.jsonl").write_text(
+                json.dumps({
+                    "id": "resume-1",
+                    "text": "[简历] 方壳电池焊后质检项目，YOLO 分割 + 3D 复核。",
+                    "source": "个人简历/视觉算法工程师简历.docx",
+                    "section": "项目经历 > 方壳电池焊后质检",
+                    "metadata": {"category": "resume", "provider": "resume"},
+                }, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"APPDATA": directory}):
+                chunks = _load_notes_chunks()
+            self.assertIsNotNone(chunks)
+            self.assertEqual(len(chunks), 1)
+            self.assertEqual(chunks[0].metadata["category"], "resume")
+            self.assertIn("方壳电池", chunks[0].text)
+
     def test_missing_notes_index_returns_none(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {"APPDATA": directory}):

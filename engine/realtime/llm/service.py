@@ -32,6 +32,7 @@ class RealtimeAnswerService:
         correction_timeout_ms: int = 300,
         hotwords: Iterable[Hotword] = (),
         generic_product_skip_score: float = 0.75,
+        personal_profile: str = "",
     ):
         self.retriever = retriever
         self.llm_provider = llm_provider
@@ -43,6 +44,7 @@ class RealtimeAnswerService:
         self.correction_timeout_ms = correction_timeout_ms
         self.hotwords = tuple(hotwords)
         self.generic_product_skip_score = generic_product_skip_score
+        self.personal_profile = str(personal_profile or "").strip()
         self._contexts: dict[str, ConversationContext] = {}
         self._cancels: dict[str, asyncio.Event] = {}
 
@@ -186,7 +188,9 @@ class RealtimeAnswerService:
             chunks, retrieval_meta = await retrieval_task
             tracker.mark("rag_end")
             final_question = str(llm_correction["corrected"]) if llm_correction else question
-            prompt = PromptContextManager(self.system_prompt_path, context)
+            prompt = PromptContextManager(
+                self.system_prompt_path, context, personal_profile=self.personal_profile,
+            )
             messages = prompt.build(
                 final_question,
                 chunks,

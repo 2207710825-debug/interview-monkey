@@ -182,24 +182,46 @@ def _app_llm_config() -> dict | None:
     }
 
 
+def _knowledge_dir() -> Path:
+    appdata = os.environ.get("APPDATA")
+    base = Path(appdata) if appdata else Path.home() / ".config"
+    return base / "InterviewMonkey" / "knowledge"
+
+
 def _notes_index_paths() -> list[Path]:
-    """本机知识库索引文件：个人笔记 + 导入题库 + 微信/PDF/XMind 资料。
+    """本机知识库索引文件：个人笔记 + 导入题库 + 微信/PDF/XMind/简历资料。
 
     这些文件使用相同的 JSONL schema；分开保存可以随时删除导入的资料，
     不会改动用户自己的 notes.jsonl。
     """
-    appdata = os.environ.get("APPDATA")
-    base = Path(appdata) if appdata else Path.home() / ".config"
-    directory = base / "InterviewMonkey" / "knowledge"
+    directory = _knowledge_dir()
     return [
         path for path in (
             directory / "notes.jsonl",
             directory / "nowcoder.jsonl",
             directory / "wechat_notes.jsonl",
             directory / "study_notes.jsonl",
+            directory / "resume.jsonl",
         )
         if path.is_file()
     ]
+
+
+def _load_resume_profile() -> str:
+    """读取简历生成的候选人背景（本机文件，不含联系方式）。
+
+    只作为回答个性化的短背景注入，不替代检索；简历原文仍在 resume.jsonl
+    中，只有被检索到时才进入上下文。
+    """
+    path = _knowledge_dir() / "resume_profile.md"
+    if not path.is_file():
+        return ""
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+        return text[:4000]
+    except Exception as exc:
+        log.warning("resume_profile_load_failed error=%s", type(exc).__name__)
+        return ""
 
 
 def _load_notes_chunks() -> list[Chunk] | None:
@@ -433,6 +455,7 @@ def build_default_service(
     if app_llm is None:
         cfg.assert_cloud_allowed()
     notes_chunks = _load_notes_chunks() if use_app_config else None
+    resume_profile = _load_resume_profile() if use_app_config else ""
     if notes_chunks:
         # 个人笔记库优先；音频仍只在本机 ASR，问题文本才可能发给云端 LLM。
         retriever = VaultRetriever(notes_chunks)
@@ -469,9 +492,11 @@ def build_default_service(
         correction_timeout_ms=cfg.postprocess.llm_correction.timeout_ms,
         hotwords=hotwords,
         generic_product_skip_score=cfg.rag.generic_product_skip_score,
+        personal_profile=resume_profile,
     )
     service.app_llm = _llm_metadata(cfg, app_llm)
     service.notes_chunks = len(notes_chunks or [])
+    service.resume_profile_loaded = bool(resume_profile)
     service.extra_hotwords = tuple(termbank.hotwords) if termbank else ()
     service.asr_terms = termbank.decoder_count if termbank else 0
     service.termbank_unique = termbank.unique_terms if termbank else 0
@@ -583,6 +608,7 @@ def create_app(
             "llm_config_source": llm_meta.get("source", ""),
             "notes_mode": notes_count > 0,
             "notes_chunks": notes_count,
+            "resume_profile": bool(getattr(app.state.answer_service, "personal_profile", "")),
             "asr_terms": int(getattr(app.state.answer_service, "asr_terms", 0) or 0),
             "latency_histograms": LATENCY_METRICS.snapshot(),
             **app.state.capture_runtime.status(),

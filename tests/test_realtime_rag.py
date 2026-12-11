@@ -174,10 +174,10 @@ class TestRealtimeRag(unittest.IsolatedAsyncioTestCase):
                 "speaker-1",
             ))
         manager = PromptContextManager(os.path.join(ROOT, "prompts", "answer_system.md"), conversation)
-        messages = manager.build("什么是Kafka", chunks, budget_tokens=900)
+        messages = manager.build("什么是Kafka", chunks, budget_tokens=1200)
         original = Path(ROOT, "prompts", "answer_system.md").read_text(encoding="utf-8").strip()
         self.assertEqual(messages[0]["content"], original)
-        self.assertLessEqual(sum(approximate_tokens(item["content"]) for item in messages), 900)
+        self.assertLessEqual(sum(approximate_tokens(item["content"]) for item in messages), 1200)
 
     def test_prompt_includes_asr_candidates_and_no_evidence_fallback(self):
         manager = PromptContextManager(os.path.join(ROOT, "prompts", "answer_system.md"))
@@ -192,6 +192,19 @@ class TestRealtimeRag(unittest.IsolatedAsyncioTestCase):
         self.assertIn("asr", messages[0]["content"].lower())
         self.assertIn("通用知识", messages[0]["content"])
         self.assertIn("补充证据", messages[0]["content"])
+
+    def test_prompt_includes_personal_resume_profile(self):
+        manager = PromptContextManager(
+            os.path.join(ROOT, "prompts", "answer_system.md"),
+            personal_profile="候选人做过 YOLO 电池质检项目，熟悉 TensorRT 部署。",
+        )
+        messages = manager.build("你做过什么项目？", [], budget_tokens=1200)
+        self.assertIn("候选人简历背景", messages[1]["content"])
+        self.assertIn("YOLO 电池质检", messages[1]["content"])
+        self.assertEqual(
+            messages[0]["content"],
+            Path(ROOT, "prompts", "answer_system.md").read_text(encoding="utf-8").strip(),
+        )
 
 
 if __name__ == "__main__":
