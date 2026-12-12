@@ -117,3 +117,16 @@
 - UI 截图：`logs/jobs-20261212-ui.png`、`logs/jobs-20261212-draft.png`。测试仅使用虚构数据和临时配置目录。
 - 语法与差异：`python -m compileall -q engine/jobs 面试猴.py`、`git diff --check` 通过。构建命令：`python -m PyInstaller --noconfirm --distpath dist-jobs-20261212 --workpath build-jobs-20261212 面试猴.spec`（构建日志 `logs/jobs-20261212-build.log`）。
 
+### 2026-12-12 城市筛选故障修复（America/Chicago）
+
+- 用户截图：`找不到唯一选项“成都”，未继续操作`，扫描/跳过/处理均为 0。任务停在筛选阶段，不能视为发送失败或投递成功。
+- 当前源码证据：选择筛选器后直接统计选项数量，没有等待异步弹层；旧 `/web/geek/job` 与跳转后的 `/web/geek/jobs` 没有归一化，可能新建重复页面。
+- 实站检查：9222 对应的专用 Edge 职位页跳转 `/web/geek/jobs?query=...`，观察到 `.city-label` / `.cur-city-label` 城市入口；点击后反复进入“加载中，请稍候”或空白。用户随后确认“页面自己反复刷新”。未操作“立即沟通”或发送按钮。
+- 控制台观察到重复 `Cannot read properties of null (reading 'body')`，尚未定位其来源；不据此断言网站、网络或账号是根因。实站没有稳定显示卡片，因此没有编造新版卡片选择器或实站成功日志。
+- 增量修复：归一化 BOSS 新旧搜索路由；CDP `no_defaults=True` 保留用户上下文设置；城市控件/弹层等待 10 秒；城市容器内精确定位并排除列表/当前标签同名文字；已选城市复用；选择后核对标签；区分持续加载、登录未完成、控件缺失和选项不唯一。
+- 新增回归：旧路由复用、350ms 延迟弹层与同名卡片、350ms 延迟城市入口、重复选项不误点、加载/登录错误分类。
+- 首次新增选择器使用 `.and` 导致 Python 语法错误，已立即修正为 `.and_`；城市回归通过，保留真实日志 `logs/jobs-20261212-city-regression.log`。
+- 06:22–06:24：`python -m pytest -q tests` → **215 passed, 68 warnings, 177 subtests passed**，105.95s；原有 68 条 WebSocket 弃用警告，未增加新警告。完整输出 `logs/jobs-20261212-city-full-regression.log`。
+- `python -m compileall -q engine/jobs tests/smoke_jobs_packaged.py`、`git diff --check` 通过。
+- 首版 EXE 的自动联调曾因尚未启动完成而连接 19227 失败，日志 `logs/jobs-20261212-packaged-smoke.log`；不能将这次失败计为通过。本次将在新构建完成、端口就绪后重跑。
+

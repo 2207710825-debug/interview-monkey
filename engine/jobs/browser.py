@@ -11,6 +11,13 @@ def canonical_url(url):
     return urlunsplit((p.scheme, p.netloc, p.path, "", ""))
 
 
+def same_job_page(left, right):
+    """BOSS 旧 /job 路由会跳转到 /jobs；没有指定 query 时复用唯一搜索页。"""
+    a, b = urlsplit(left), urlsplit(right)
+    path = lambda p: re.sub(r"/web/geek/job/?$", "/web/geek/jobs", p.rstrip("/"))
+    return (a.scheme, a.netloc, path(a.path)) == (b.scheme, b.netloc, path(b.path)) and (not b.query or a.query == b.query)
+
+
 class BrowserSession:
     """停止时仅断开用户浏览器；只有演示浏览器由本模块负责关闭。"""
     def __init__(self, config, demo=False):
@@ -29,12 +36,12 @@ class BrowserSession:
                 page = await context.new_page()
                 await page.goto("http://127.0.0.1/jobs-demo")
             else:
-                self.browser = await self.pw.chromium.connect_over_cdp(self.config["cdp_url"], timeout=10000)
+                self.browser = await self.pw.chromium.connect_over_cdp(self.config["cdp_url"], timeout=10000, no_defaults=True)
                 if not self.browser.contexts:
                     raise JobError("NO_CONTEXT", "浏览器没有可用会话，请先打开网页并登录")
                 context = self.browser.contexts[0]
                 # 用户指定准确地址；不随机接管另一个标签页。
-                matches = [p for p in context.pages if p.url == self.config["target_url"]]
+                matches = [p for p in context.pages if same_job_page(p.url, self.config["target_url"])]
                 if len(matches) > 1:
                     raise JobError("AMBIGUOUS_TAB", "相同地址打开了多个标签页，请保留一个后重试")
                 page = matches[0] if matches else await context.new_page()
@@ -83,6 +90,59 @@ class BossAdapter:
             raise JobError("AMBIGUOUS_ELEMENT", label + "不唯一，请检查当前页面")
         return visible
 
+    async def explain_unready_page(self, code, message):
+        """只在有界等待失败后诊断，正常的短暂加载不会提前中止任务。"""
+        await self.check_page()
+        loading = self.page.get_by_text(re.compile(r"^加载中[，,]?\s*请稍候[。.]*$|^加载中[.…]*$")).filter(visible=True)
+        if await loading.count():
+            raise JobError("PAGE_LOADING", "BOSS 页面仍在加载或反复刷新，尚未扫描岗位。请先让专用浏览器的职位列表稳定显示后重试")
+        login = self.page.get_by_role("link", name="登录/注册", exact=True).filter(visible=True)
+        if await login.count():
+            raise JobError("LOGIN_REQUIRED", "专用浏览器当前显示“登录/注册”。请在该浏览器完成登录并确认职位列表可见后重试")
+        raise JobError(code, message)
+
+    async def select_option(self, label, value, checkpoint):
+        """先等待异步弹层，再在所属控件中查找，不能点击后立即 count()。"""
+        control = self.page.locator('.city-label').filter(visible=True) if label == "城市" else self.page.get_by_text(label, exact=True).filter(visible=True)
+        try:
+            await control.first.wait_for(state="visible", timeout=10000)
+        except Exception:
+            await self.explain_unready_page("FILTER_NOT_FOUND", f"等待“{label}”筛选器超时。请等待职位页加载完成；也可手动筛选后关闭自动点选")
+        if await control.count() != 1:
+            raise JobError("FILTER_NOT_FOUND", f"找不到唯一的“{label}”筛选器。可先在网页设置条件，再关闭“自动点选网页筛选器”")
+        if label == "城市":
+            current = control.locator('.cur-city-label')
+            current_text = await current.inner_text() if await current.count() == 1 else await control.inner_text()
+            if value == current_text.strip():
+                return
+        await checkpoint()
+        try:
+            await control.click(timeout=10000)
+        except Exception:
+            await self.explain_unready_page("FILTER_NOT_READY", f"无法打开“{label}”筛选器。请确认页面没有反复刷新或弹窗遮挡")
+        option = self.page.get_by_text(value, exact=True).filter(visible=True)
+        if label == "城市":
+            # 城市名也会出现在岗位列表、当前城市标签中，不能在整个页面裸匹配。
+            option = option.and_(self.page.locator('[class*="city"] :not(.cur-city-label)')).filter(has_not=self.page.locator('.cur-city-label'))
+            option = option.and_(self.page.locator(':not(.city-label):not(.cur-city-label)'))
+        else:
+            option = option.and_(self.page.locator(':not(.placeholder-text)'))
+        try:
+            await option.first.wait_for(state="visible", timeout=10000)
+        except Exception:
+            await self.explain_unready_page("FILTER_NOT_READY", f"“{label}”弹层未出现“{value}”。若页面正在反复刷新，请先等待网页稳定；也可手动筛选后关闭自动点选")
+        count = await option.count()
+        if count != 1:
+            raise JobError("FILTER_AMBIGUOUS", f"“{label}”弹层中有 {count} 个“{value}”，无法唯一定位，未继续点击")
+        await checkpoint()
+        await option.click()
+        if label == "城市":
+            # 选择后等待标签更新，防止还在刷新就继续操作后续控件。
+            try:
+                await self.page.locator('.city-label').filter(has_text=value).wait_for(state="visible", timeout=10000)
+            except Exception as exc:
+                raise JobError("FILTER_NOT_APPLIED", f"已点击“{value}”，但城市标签未更新，请在网页核对") from exc
+
     async def apply_filters(self, keyword, checkpoint, report):
         await self.check_page()
         if not self.config["apply_filters"]:
@@ -119,27 +179,19 @@ class BossAdapter:
             if await select.count() == 1 and await select.evaluate("el => el.tagName") == "SELECT":
                 await select.select_option(label=values[0])
                 continue
-            control = self.page.get_by_text(label, exact=True).filter(visible=True)
-            if await control.count() != 1:
-                raise JobError("FILTER_NOT_FOUND", f"找不到唯一的“{label}”筛选器。可先在网页设置条件，再关闭“自动点选网页筛选器”")
-            await control.click()
-            option = self.page.get_by_text(values[0], exact=True).filter(visible=True)
-            if await option.count() != 1:
-                raise JobError("FILTER_NOT_FOUND", f"找不到唯一选项“{values[0]}”，未继续操作")
-            await checkpoint()
-            await option.click()
+            await self.select_option(label, values[0], checkpoint)
         await self.check_page()
 
     async def cards(self):
         await self.check_page()
         try:
             await self.page.wait_for_selector(self.CARD, timeout=10000)
-        except Exception as exc:
+        except Exception:
             await self.check_page()
-            empty = self.page.get_by_text(re.compile("暂无.*职位|没有找到.*职位|暂无相关岗位"))
+            empty = self.page.get_by_text(re.compile("暂无.*职位|没有找到.*职位|暂无相关岗位")).filter(visible=True)
             if await empty.count():
                 return []
-            raise JobError("JOB_LIST_NOT_FOUND", "未找到岗位列表：请确认已登录、页面加载完成，或核对适配器选择器") from exc
+            await self.explain_unready_page("JOB_LIST_NOT_FOUND", "未找到岗位列表：请确认已登录、页面加载完成，或核对适配器选择器")
         jobs = []
         for card in await self.page.locator(self.CARD).filter(visible=True).all():
             async def text(selector):

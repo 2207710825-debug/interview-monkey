@@ -92,17 +92,19 @@ stateDiagram-v2
 ## 平台适配范围与实测边界
 
 - 仅使用公开 DOM，不调用/逆向 BOSS 私有 API，不提取客户端包，也未参考第三方自动投递项目的私有协议。
-- BOSS 卡片、筛选菜单与聊天选择器集中在 `browser.py`。**当前实站页面未正常加载，登录后的 BOSS 全流程仍未实测；不能把本地演示通过当作实站已通过。**
+- BOSS 卡片、筛选菜单与聊天选择器集中在 `browser.py`。2026-12-12 实站检查观察到旧 `/web/geek/job` 跳转 `/web/geek/jobs`，城市入口为 `.city-label/.cur-city-label`；已兼容路由复用。**当前专用浏览器职位页反复进入加载状态，登录后的 BOSS 全流程仍未实测；不能把本地演示通过当作实站已通过。**
 - 单一行业、城市与平台标准区间可尝试点选；行业多选及自定义数值区间在卡片层核对，避免强制选一个窄标签漏掉机会。保留页面既有条件，任务只扫描当前可见筛选结果。
 - 多关键词在自动筛选模式下逐个搜索并去重；关闭自动点选时，关键词仅核对当前列表。
-- 元素不存在/不唯一即停止，提示手动设置网页条件后关闭自动点选；不会随机选择相似按钮。
+- 城市控件与异步选项分别最多等待 10 秒，在城市容器内精确定位；排除卡片与当前城市标签的同名文字。已选中城市不重复点击，点击后核对标签更新。元素不存在/不唯一即停止，提示手动设置网页条件后关闭自动点选；不会随机选择相似按钮。
 - 详情页及聊天头必须能同时核对岗位和公司；无法识别时返回 `RECIPIENT_MISMATCH`，不继续发送。
 - 活跃状态只有“刚刚活跃、今日活跃、今天活跃、刚刚在线、在线、正在活跃”通过；隐藏状态和无法解析的数值按未知跳过。
 - 支持按钮翻页及有界滚动加载。网页长时间未更新时停止；无限列表每轮仍受扫描数与批次数限制。
 - 网申模式支持用户指定 HTTPS 页上的明确 label 文本字段；已有内容不覆盖，不自动上传文件、不勾选协议、不提交。
 - 验证码/登录弹窗由用户人工完成；异常后重新启动。保留草稿和不确定发送的岗位不会自动重复联系。
 
-常用错误码：`INVALID_CONFIG / INVALID_TEMPLATE / ALREADY_RUNNING / STALE_CONFIRMATION / FILTER_NOT_FOUND / JOB_LIST_NOT_FOUND / LOGIN_OR_VERIFICATION / RECIPIENT_MISMATCH / EXISTING_DRAFT / DRAFT_CHANGED / SEND_UNCERTAIN / BROWSER_ERROR`。
+常用错误码：`INVALID_CONFIG / INVALID_TEMPLATE / ALREADY_RUNNING / STALE_CONFIRMATION / FILTER_NOT_FOUND / FILTER_NOT_READY / FILTER_AMBIGUOUS / FILTER_NOT_APPLIED / PAGE_LOADING / LOGIN_REQUIRED / JOB_LIST_NOT_FOUND / LOGIN_OR_VERIFICATION / RECIPIENT_MISMATCH / EXISTING_DRAFT / DRAFT_CHANGED / SEND_UNCERTAIN / BROWSER_ERROR`。
+
+若出现“找不到唯一选项成都”：先使用更新后的 EXE。若提示 `PAGE_LOADING`，让专用 Edge 的职位列表稳定显示后再启动；若提示 `LOGIN_REQUIRED`，在该专用窗口登录。也可在网页手动选好成都，再取消“自动点选网页筛选器”，从当前结果列表继续核对。这里不会因为找不到筛选器而默默放宽城市条件。
 
 ## 开发与验证
 
