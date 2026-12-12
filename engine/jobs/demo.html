@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>面试猴 · 本地岗位演示</title>
+<style>body{font:16px system-ui;margin:28px;background:#142139;color:#edf4ff}input,textarea,select,button{font:inherit;padding:8px;margin:5px}.job-card-wrapper{padding:15px;border:1px solid #8aabc5;margin:12px}dialog{background:#16283f;color:white}.chat-input{display:block;width:500px;height:120px}[hidden]{display:none!important}</style>
+<h1>本地演示 · 所有公司和岗位均为虚构</h1>
+<input placeholder="搜索职位" aria-label="搜索职位">
+<label>城市<select aria-label="城市"><option>不限</option><option>上海</option><option>北京</option></select></label>
+<label>公司行业<select aria-label="公司行业"><option>不限</option><option>人工智能</option><option>互联网</option><option>计算机软件</option></select></label>
+<label>工作经验<select aria-label="工作经验"><option>不限</option><option>1-3年</option><option>3-5年</option><option>5-10年</option></select></label>
+<label>薪资待遇<select aria-label="薪资待遇"><option>不限</option><option>10-20K</option><option>20-50K</option></select></label>
+<label>公司规模<select aria-label="公司规模"><option>不限</option><option>20-99人</option><option>100-499人</option></select></label>
+<div id="cards"></div><button aria-label="下一页" disabled>下一页</button>
+<dialog><div class="chat-header"></div><textarea class="chat-input" aria-label="消息"></textarea><button id="send">发送</button><div id="messages"></div></dialog>
+<section><h2>网申字段演示</h2><label>姓名<input aria-label="姓名"></label><label>求职意向<input aria-label="求职意向"></label></section>
+<script>
+const jobs=[
+ ['算法工程师','示例科技甲','刚刚活跃','20-30K','3-5年','人工智能 100-499人'],
+ ['视觉算法工程师','示例科技乙','3天前活跃','15-25K','1-3年','人工智能 100-499人'],
+ ['Java开发工程师','示例软件丙','今日活跃','20-30K','3-5年','计算机软件 100-499人'],
+ ['视觉算法工程师','示例技术丁','','20-30K','3-5年','人工智能 100-499人']
+];
+jobs.forEach((j,i)=>{
+ const card=document.createElement('article');card.className='job-card-wrapper';card.dataset.job=String(i);
+ card.innerHTML=`<a href="/job_detail/demo-${i}.html"><span class="job-name">${j[0]}</span></a><div class="company-name">${j[1]}</div><div class="job-area">上海</div><span class="salary">${j[3]}</span><div class="job-info"><span class="tag-list">${j[4]}</span></div><div class="company-tag-list">${j[5]}</div><span class="boss-online-tag">${j[2]}</span><button>沟通</button>`;
+ card.querySelector('button').onclick=()=>{document.querySelector('.chat-header').textContent=j[0]+' · '+j[1];document.querySelector('.chat-input').value='';document.querySelector('#messages').textContent='';document.querySelector('dialog').showModal()};
+ document.querySelector('#cards').append(card);
+});
+document.querySelector('#send').onclick=()=>{const el=document.createElement('div');el.className='message-item is-self';const text=document.createElement('span');text.className='text';text.textContent=document.querySelector('.chat-input').value;el.append(text);document.querySelector('#messages').append(el);document.querySelector('.chat-input').value='';document.querySelector('dialog').close()};
+// 演示页特意保留所有岗位，用于验证客户端二次筛选；原生控件只记录选择。
+document.querySelector('input').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
+</script></html>

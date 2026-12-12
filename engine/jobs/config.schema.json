@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://interview-monkey.local/schemas/jobs/v1",
+  "title": "岗位筛选配置 v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "mode", "cdp_url", "target_url", "industries", "keywords", "city", "experience", "salary_k", "company_size", "active_only", "greeting", "variables", "send_mode", "interval_seconds", "max_jobs", "max_pages", "apply_filters", "form_fields"],
+  "properties": {
+    "version": {"const": 1},
+    "mode": {"enum": ["recruitment", "application"]},
+    "cdp_url": {"type": "string", "pattern": "^http://(127\\.0\\.0\\.1|localhost):[0-9]{1,5}/?$"},
+    "target_url": {"type": "string", "maxLength": 2048},
+    "industries": {"$ref": "#/$defs/tags"}, "keywords": {"$ref": "#/$defs/tags"},
+    "city": {"type": "string", "maxLength": 50},
+    "experience": {"$ref": "#/$defs/range"},
+    "salary_k": {"$ref": "#/$defs/range"},
+    "company_size": {"$ref": "#/$defs/range"},
+    "active_only": {"type": "boolean"},
+    "apply_filters": {"type": "boolean"},
+    "greeting": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "variables": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 300}, "maxProperties": 20},
+    "send_mode": {"enum": ["confirm", "interval"]},
+    "interval_seconds": {"type": "integer", "minimum": 10, "maximum": 600},
+    "max_jobs": {"type": "integer", "minimum": 1, "maximum": 100},
+    "max_pages": {"type": "integer", "minimum": 1, "maximum": 20},
+    "form_fields": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 2000}, "maxProperties": 30}
+  },
+  "$defs": {
+    "tags": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 50}},
+    "range": {"type": "object", "additionalProperties": false, "required": ["min", "max"], "properties": {"min": {"type": ["number", "null"], "minimum": 0, "maximum": 1000000}, "max": {"type": ["number", "null"], "minimum": 0, "maximum": 1000000}}}
+  }
+}

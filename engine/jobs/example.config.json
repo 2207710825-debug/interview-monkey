@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "mode": "recruitment",
+  "cdp_url": "http://127.0.0.1:9222",
+  "target_url": "https://www.zhipin.com/web/geek/job",
+  "industries": [
+    "人工智能",
+    "计算机软件"
+  ],
+  "keywords": [
+    "视觉算法",
+    "Java"
+  ],
+  "city": "上海",
+  "experience": {
+    "min": null,
+    "max": null
+  },
+  "salary_k": {
+    "min": 20,
+    "max": 50
+  },
+  "company_size": {
+    "min": null,
+    "max": null
+  },
+  "active_only": true,
+  "apply_filters": true,
+  "greeting": "您好，我关注贵公司的{岗位名称}岗位，核心技术栈是{核心技术栈}，希望有机会进一步沟通。",
+  "variables": {
+    "工作年限": "请填实际年限",
+    "核心技术栈": "请填实际技术栈"
+  },
+  "send_mode": "confirm",
+  "interval_seconds": 30,
+  "max_jobs": 20,
+  "max_pages": 3,
+  "form_fields": {}
+}

@@ -1,0 +1,37 @@
+/* 岗位筛选沿用简签式玻璃色板；样式限定在本模块。 */
+#mod-jobs{max-width:1100px}
+.jobs-head{display:flex;justify-content:space-between;align-items:center;margin:5px 0 16px;gap:14px}
+.jobs-head h2{font-size:21px;margin:0 0 3px;font-weight:650;letter-spacing:.5px}
+.jobs-head p{margin:0;color:var(--sub);font-size:12px}
+.jobs-mode{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:9px}
+.jobs-mode button{background:transparent;border:0;border-radius:6px;color:var(--sub);padding:7px 12px;cursor:pointer;white-space:nowrap}
+.jobs-mode button[aria-pressed=true]{background:rgba(106,183,255,.18);color:var(--ink)}
+.jobs-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(250px,1fr);gap:16px;align-items:start}
+.jobs-panel{border:1px solid var(--line);border-radius:12px;background:rgba(13,24,41,calc(var(--glass-alpha)*.76));padding:17px;margin-bottom:14px}
+.jobs-panel h3{margin:0 0 15px;font-size:13px;font-weight:650}
+.jobs-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.jobs-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.jobs-field>label,.jobs-field>span{color:#c3d2e7;font-size:12px}
+.jobs-field input,.jobs-field select,.jobs-field textarea{width:100%;border:1px solid var(--line);border-radius:7px;padding:8px 9px;font:inherit;min-width:0;background:rgba(6,14,28,.28)!important;color:var(--ink)}
+.jobs-field textarea{min-height:100px;resize:vertical;line-height:1.7}
+.jobs-field input:focus,.jobs-field textarea:focus,.jobs-field select:focus{outline:1px solid var(--brand);outline-offset:1px}
+.jobs-wide{grid-column:1/-1}.jobs-range{display:flex;align-items:center;gap:8px}.jobs-range span{color:var(--sub)}
+.jobs-hint{font-size:11px;color:var(--sub);line-height:1.7;margin:7px 0}
+.jobs-check{display:flex;align-items:center;gap:7px;font-size:12px;margin:13px 0}.jobs-check input{accent-color:var(--brand)}
+.jobs-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.jobs-tags button{font:inherit;font-size:11px;border:1px solid var(--line);color:var(--sub);background:transparent;border-radius:5px;padding:3px 8px;cursor:pointer}
+.jobs-tags button[aria-pressed=true]{color:var(--brand-dark);background:rgba(106,183,255,.14);border-color:rgba(106,183,255,.4)}
+.jobs-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.jobs-actions button{border:1px solid var(--line);border-radius:7px;background:rgba(106,183,255,.07);color:var(--ink);padding:8px 13px;font:inherit;cursor:pointer}
+.jobs-actions .jobs-primary{background:#436daf;border-color:#78a8e8;color:white}.jobs-actions button:disabled{opacity:.4;cursor:default}
+.jobs-actions button:focus-visible,.jobs-mode button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.jobs-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.jobs-stats div{padding:9px 5px;border-bottom:1px solid var(--line)}
+.jobs-stats b{display:block;font:24px 'Consolas',monospace;color:var(--ink)}.jobs-stats span{font-size:11px;color:var(--sub)}
+.jobs-status{display:flex;align-items:center;gap:7px;font-size:12px}.jobs-status::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--brand)}
+.jobs-preview{white-space:pre-wrap;line-height:1.8;font-size:12px;color:#d7e4f7;margin:12px 0;padding:12px;border-left:2px solid var(--brand);background:rgba(106,183,255,.05);overflow-wrap:anywhere}
+.jobs-pending[hidden],.jobs-form-fields[hidden]{display:none!important}.jobs-pending a{color:var(--brand);overflow-wrap:anywhere}
+.jobs-log{max-height:190px;overflow:auto;font-size:11px;color:var(--sub);padding:0;list-style:none;margin:8px 0 0}.jobs-log li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.jobs-note{color:var(--sub);font-size:12px;line-height:1.7;min-height:25px}.jobs-note.error{color:var(--red)}
+.jobs-advanced>summary{font-size:12px;cursor:pointer;color:var(--sub);padding:3px 0 12px}.jobs-advanced code{font-size:11px;overflow-wrap:anywhere}
+@media(min-width:1001px){.jobs-aside{position:sticky;top:0;max-height:calc(100vh - 95px);overflow-y:auto;align-self:start}}
+@media(max-width:1000px){.jobs-layout{grid-template-columns:1fr}.jobs-aside{display:grid;grid-template-columns:1fr 1fr;gap:12px}.jobs-head{align-items:flex-start}}
+@media(max-width:650px){.jobs-fields,.jobs-aside{grid-template-columns:1fr}.jobs-head{flex-direction:column}}

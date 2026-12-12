@@ -5,3 +5,5 @@ scipy==1.18.0
 sherpa-onnx==2.0.1
 pyaudiowpatch==0.2.12.9
 pypinyin==0.55.0
+playwright==1.66.0
+jsonschema==4.26.0

@@ -99,3 +99,21 @@
 | 2026-11-25 14:11 | 新增 `scripts/import_study_pack.py`：解析 XMind `content.json`、PDF1 目录/页面、PDF2 字号识别的问答；写入 `study_notes.jsonl`、`study_bank.json`、`study_import.json` | XMind 434 分块/91 题；神经网络 PDF 159 分块/171 题；深度学习面试 PDF 73 分块/129 题；合计新增 666 分块、391 题 | `scripts/import_study_pack.py`、`%APPDATA%/InterviewMonkey/knowledge/study_*.json*` |
 | 2026-11-25 14:12 | 加载器增加 `study_notes.jsonl`，题库合并增加 `study_bank.json`；补学习资料解析/加载测试 | 知识库总分块 3522；题库总数 1991；题库分类为 XMind 91、PDF2 129、PDF1 171；RAG 可检索 YOLOv8、深浅拷贝、C++ 指针/引用、BN 等新内容 | `engine/realtime/api/app.py`、`面试猴.py`、`tests/test_study_import.py`、loader/bank tests |
 | 2026-11-25 14:14 | 全量测试、重打包、启动冒烟并替换根目录 EXE | 178 passed，177 subtests passed；启动 `/api/status` notes_chunks=3522、asr_terms=206、DeepSeek 正常；最终 SHA256 `4bd3d8c9d22c310e5de1991763b946fd50686ab7046e39da31314a065f15d48f`；项目内只保留一个 exe | `面试猴.exe` |
+## 2026-12-12 岗位筛选与沟通辅助
+
+- 目标：在现有桌面 UI 增量接入岗位筛选；用户确认第一版为 BOSS 直聘网页版。沿用已存在的简签玻璃主题，不修改语音/RAG 流程。
+- 分支：`codex/job-automation`，基于 `4c27470`；开始时工作区干净。
+- 审计：入口为 `面试猴.py`（pywebview/WebView2），`renderer/index.html` 消费 Python 桥接。不存在现成岗位模块，新增 `engine/jobs/`、`renderer/jobs.js`、`renderer/jobs.css`。
+- 参考：搜索 GitHub 官方 Playwright 与知乎相关资料；实际依据官方 CDP 文档和现有应用源码。未使用第三方应用私有协议。
+- 实站边界：通过浏览器打开 BOSS 职位页，页面未正常加载、随后呈空白；未读取已登录岗位 DOM，未发送任何实站消息。BOSS 选择器适配仍需实站复核，文档已明确标注。
+- 2026-12-12 06:40–07:06 UTC 执行：`.venv-pack\Scripts\python.exe -m pip install 'playwright>=1.56,<2'` → 安装 Playwright 1.66.0、greenlet 3.5.6；固定依赖写入 `requirements-pack.txt`。
+- 基线：`python -m pytest -q tests` → **186 passed, 68 warnings, 177 subtests passed**；完整输出 `logs/jobs-20261212-baseline.log`。
+- 新增：Schema 与语义校验、原子配置写入、话术变量展开、回环 CDP、任务线程与可暂停 asyncio 等待、两阶段确认、计数回调、保守跳过未知卡片、联系账本防重复、网申 label 文本填充、本地虚构岗位演示。
+- UI：新增“智能助手 → 岗位筛选”；筛选、模板、模式、连接配置、待确认岗位、进度与执行记录均接入真实 Python 服务。演示配置不会覆盖正式配置。
+- 首轮 21 项新测试虽通过，但出现 Windows 管道清理警告；已修正停止逻辑，避免在驱动启动和消息应答中途取消 coroutine。
+- 全量回归：`python -m pytest -q tests` → **211 passed, 68 warnings, 177 subtests passed**，54.65s；仅保留原基线的 WebSocket 弃用警告。输出 `logs/jobs-20261212-regression.log`。
+- 最后修正有界滚动加载和确认状态检查后，重跑三个岗位测试文件 → **25 passed**，36.96s，无警告。输出 `logs/jobs-20261212-final-tests.log`。
+- 验证覆盖：真实 Edge CDP 接管后断开不关闭浏览器；真实本地 DOM 筛选/草稿/新增发出消息；暂停/继续/停止；过期确认、草稿变化、对象变化；不确定发送不重试；完整渲染页回调与保存重开；1160×780、920×600 无横向溢出。
+- UI 截图：`logs/jobs-20261212-ui.png`、`logs/jobs-20261212-draft.png`。测试仅使用虚构数据和临时配置目录。
+- 语法与差异：`python -m compileall -q engine/jobs 面试猴.py`、`git diff --check` 通过。构建命令：`python -m PyInstaller --noconfirm --distpath dist-jobs-20261212 --workpath build-jobs-20261212 面试猴.spec`（构建日志 `logs/jobs-20261212-build.log`）。
+

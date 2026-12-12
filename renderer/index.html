@@ -331,6 +331,7 @@
       <div class="nav-group">智能助手</div>
       <button data-nav="ai">🤖 智能问答</button>
       <button data-nav="cfg">⚙️ 模型设置</button>
+      <button data-nav="jobs">⌕ 岗位筛选</button>
       <div class="nav-sep"></div>
       <div class="nav-group">面试陪练</div>
       <button data-nav="practice">🎯 面试陪练</button>
@@ -339,7 +340,7 @@
       <div class="nav-sep"></div>
       <button data-nav="about">❔ 使用说明</button>
     </nav>
-    <div class="side-foot"><div class="local-badge">🔒 纯本地存储 · 不上传</div></div>
+    <div class="side-foot"><div class="local-badge">🔒 配置与记录保存在本机</div></div>
   </aside>
 
   <!-- ===== 主区 ===== -->
@@ -518,6 +519,8 @@
         <div id="aiModeHint" style="display:none;"></div>
         </div>
       </div>
+
+      <div class="module" id="mod-jobs"><div id="jobRoot"></div></div>
 
       <!-- ===== 模型设置 ===== -->
       <div class="module" id="mod-cfg">
@@ -2156,5 +2159,7 @@ async function importLegacy(){
 if(location.protocol==="http:"){ setTimeout(importLegacy,1200); }
 </script>
 <script type="module" src="./gesture/control.js"></script>
+<link rel="stylesheet" href="./jobs.css">
+<script src="./jobs.js"></script>
 </body>
 </html>

@@ -249,6 +249,35 @@ class Api:
         self._cap_on_pcm = None
         self._cap_device_index = None
         self._realtime_url = (realtime_url or "").strip()
+        from engine.jobs.service import JobService
+        self._jobs = JobService(data_dir(), callback=lambda event: _push(
+            "window.jobAutomationEvent && window.jobAutomationEvent(%s)" % json.dumps(event, ensure_ascii=False)
+        ))
+
+    def _jobs_call(self, method, *args):
+        from engine.jobs.config import JobError
+        try:
+            return getattr(self._jobs, method)(*args)
+        except JobError as exc:
+            return {"ok": False, "code": exc.code, "error": str(exc)}
+        except Exception as exc:
+            _log("[jobs] operation failed: %s" % type(exc).__name__)
+            return {"ok": False, "code": "JOB_OPERATION_FAILED", "error": "岗位操作失败，请检查本地配置和浏览器状态"}
+
+    def jobs_load(self):
+        return self._jobs_call("load")
+
+    def jobs_save(self, config):
+        return self._jobs_call("save", config)
+
+    def jobs_start(self, config, demo=False):
+        return self._jobs_call("start", config, bool(demo))
+
+    def jobs_control(self, action, token=""):
+        return self._jobs_call("control", action, token)
+
+    def jobs_open_browser(self):
+        return self._jobs_call("open_browser")
 
     def get_realtime_url(self):
         """返回嵌入“智能问答”页的本地实时服务地址。"""
@@ -1432,6 +1461,7 @@ def main():
         on_toggle_taskbar=api.toggle_taskbar_icon,
     )
     main_window.events.closed += window_hotkeys.stop
+    main_window.events.closed += api._jobs.close
     window_hotkeys.start()
     # before_show 阶段先保护再显示；恢复、跨屏和句柄重建后由后台巡检重申。
     window_security = WindowSecurityGuard(window_title, logger=_log, audit_interval=2.0)

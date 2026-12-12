@@ -17,6 +17,8 @@ datas = [
     (str(project_dir / "prompts"), "prompts"),
     (str(project_dir / "web"), "web"),
     (str(project_dir / "fixtures" / "realtime_mock.json"), "fixtures"),
+    (str(project_dir / "engine" / "jobs" / "config.schema.json"), "engine/jobs"),
+    (str(project_dir / "engine" / "jobs" / "demo.html"), "engine/jobs"),
     (str(project_dir / "engine" / "asr_models"), "engine/asr_models"),
     (str(project_dir / "engine" / "asr_models_zh_en"), "engine/asr_models_zh_en"),
     (str(project_dir / "engine" / "asr_models_sense"), "engine/asr_models_sense"),
@@ -44,7 +46,7 @@ hiddenimports = [
 ]
 
 # 这些包包含动态导入、模型运行库或 JSON 词典，静态扫描无法完整发现。
-for package in ("webview", "sherpa_onnx", "pyaudiowpatch", "pypinyin", "uvicorn"):
+for package in ("webview", "sherpa_onnx", "pyaudiowpatch", "pypinyin", "uvicorn", "playwright"):
     package_datas, package_binaries, package_hiddenimports = collect_all(package)
     datas.extend(package_datas)
     binaries.extend(package_binaries)
