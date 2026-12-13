@@ -1398,6 +1398,10 @@ def _show_fatal(title, message):
 
 
 def main():
+    # 打包验收入口：只运行隔离的虚构岗位，不打开用户浏览器或加载个人配置。
+    if "--smoke-jobs" in sys.argv:
+        from engine.jobs.smoke import main as jobs_smoke_main
+        return jobs_smoke_main(sys.argv[1:])
     if not _ensure_single_instance():
         return 0
     # WebView2 会继承系统代理，导致 127.0.0.1 也被代理转发、页面打不开；

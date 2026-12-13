@@ -118,3 +118,20 @@ stateDiagram-v2
 测试使用本机安装的 Edge `channel="msedge"`，不需要下载 Chromium。包含真实 CDP 接管/断开、真实 DOM 筛选、收发确认、暂停停止、失效确认、消息不确定防重试、配置持久化和完整前端回调联调。
 
 CDP 接入参考 [Playwright 官方 BrowserType 文档](https://playwright.dev/python/docs/api/class-browsertype#browser-type-connect-over-cdp)及[官方 Python 项目](https://github.com/microsoft/playwright-python)。
+
+## EXE 本地冒烟（无需调试端口）
+
+```powershell
+$report = Join-Path (Get-Location) 'logs\jobs-smoke.json'
+$test = Start-Process -FilePath '.\面试猴.exe' `
+  -ArgumentList @('--smoke-jobs', '--smoke-output', ('"' + $report + '"')) `
+  -WindowStyle Hidden -Wait -PassThru
+$test.ExitCode
+Get-Content -LiteralPath $report -Encoding utf8
+```
+
+`--smoke-jobs` 在正常窗口、ASR、LLM 和个人配置初始化前分流。它使用临时目录与独立的无界面 Edge，所有页面请求由本地虚构夹具响应，不连接 9222、不启用额外调试服务端、不触碰真实招聘者，也不覆盖原配置。
+
+9 项检查覆盖扫描、打开沟通确认、暂停/恢复、暂停中拒绝确认、第二次发送确认、本地新增消息、跳过不活跃招聘者、完成计数、停止及浏览器释放等行为。正常结果为 `ok:true`、`frozen:true`、扫描 4 / 跳过 3 / 处理 1 / 本地发送 1，第二轮停止后无发出消息；退出码为 0。失败写入 `error`，退出码为 1。
+
+此入口验证实际打包依赖和任务流程；GUI 渲染由 `tests/test_jobs_frontend.py` 单独联调，真实招聘平台仍需在稳定、已登录的页面验证，不能用本地结果代替。

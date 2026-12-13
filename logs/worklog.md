@@ -130,3 +130,14 @@
 - `python -m compileall -q engine/jobs tests/smoke_jobs_packaged.py`、`git diff --check` 通过。
 - 首版 EXE 的自动联调曾因尚未启动完成而连接 19227 失败，日志 `logs/jobs-20261212-packaged-smoke.log`；不能将这次失败计为通过。本次将在新构建完成、端口就绪后重跑。
 
+### 2026-12-13 岗位功能优化与 EXE 冒烟（America/Chicago）
+
+- 用户要求继续优化并完成冒烟测试。复核 `3f6d5d6` 源码与 2026-12-12 城市修复 EXE：14 项打包检查通过，包括核心 Python 代码对象与源码编译结果一致；旧构建 SHA256 `01f493e06f85c68d23413958eb1c52397b8179a150698e39adf68e3de9dd2a93`。
+- 带独立配置与 WebView2 调试端口的启动命令被自动审批拒绝，仅返回 `blocked by policy`。未反复重试该启动方式，改为普通启动及不启用调试端口的 EXE 内部自检。
+- 普通启动 `Start-Process ...dist-jobs-20261212\面试猴.exe -WindowStyle Hidden` 成功。启动日志确认本地服务、快捷键注册、窗口保护及背景采样启动。桌面工具未列出/无法识别该窗口，不能把这次启动当作 GUI 点击链路通过。之后仅结束本次创建的 37244/37960 两个测试进程，没有关闭用户的 BOSS 浏览器。
+- 新增 `engine/jobs/smoke.py` 与启动器 `--smoke-jobs --smoke-output <JSON>` 分流。复用真实 Worker/Playwright/Edge 与本地演示 DOM，在临时目录运行；不加载个人配置，不连接真实招聘站点，不开启额外调试服务。
+- `python -m engine.jobs.smoke --smoke-jobs --smoke-output logs/jobs-20261213-source-smoke.json` → 9 项检查通过，12.516s；扫描 4、跳过 3、处理 1、本地新增消息 1；第二轮停止，发送 0，线程及浏览器释放。报告包含逐状态事件，外站发送数 0。
+- 新增 `tests/test_job_smoke.py` 将同一真实本地浏览器闭环纳入 pytest。删除本次新建但未跑通的独立 CDP GUI 冒烟脚本，避免混淆已验证范围。既有前端联调测试保留不变。
+- `python -m pytest -q tests` → **216 passed, 68 warnings, 177 subtests passed**，91.21s；完整输出 `logs/jobs-20261213-regression.log`。语法编译及 `git diff --check` 通过。
+- 构建命令：`python -m PyInstaller --noconfirm --distpath dist-jobs-20261213 --workpath build-jobs-20261212 面试猴.spec`，完整输出 `logs/jobs-20261213-build.log`。
+
