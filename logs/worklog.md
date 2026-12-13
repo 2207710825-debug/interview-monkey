@@ -140,4 +140,8 @@
 - 新增 `tests/test_job_smoke.py` 将同一真实本地浏览器闭环纳入 pytest。删除本次新建但未跑通的独立 CDP GUI 冒烟脚本，避免混淆已验证范围。既有前端联调测试保留不变。
 - `python -m pytest -q tests` → **216 passed, 68 warnings, 177 subtests passed**，91.21s；完整输出 `logs/jobs-20261213-regression.log`。语法编译及 `git diff --check` 通过。
 - 构建命令：`python -m PyInstaller --noconfirm --distpath dist-jobs-20261213 --workpath build-jobs-20261212 面试猴.spec`，完整输出 `logs/jobs-20261213-build.log`。
+- 最终构建成功，186.575s。`python logs/verify_jobs_archive.py` → 16 项通过：前端/夹具资源一致、Playwright 驱动齐全、6 个岗位模块及桌面启动器代码对象与当前源码一致。报告 `logs/jobs-20261213-archive.json`。
+- 实际 EXE 命令：`Start-Process ...dist-jobs-20261213\面试猴.exe -ArgumentList '--smoke-jobs','--smoke-output','...\logs\jobs-20261213-exe-smoke.json' -WindowStyle Hidden -Wait -PassThru` → **退出码 0、ok=true、frozen=true、9 项通过**；自检流程 9.546s（不含单文件解压启动时间）。扫描 4 / 跳过 3 / 处理 1 / 草稿 1 / 本地发送 1；第二轮停止后发送 0；外站发送 0。
+- 已备份旧根目录 EXE 为 `面试猴.exe.pre-jobs-20261213.bak`（SHA256 `0a06b648ed101a1888bf696a6e6319cfaeceb9fca87224d27eab17d9688dcbb4`），再替换 `E:\面试猴\面试猴-app\面试猴.exe`。部署后 SHA256 与测试产物一致：`909fbd645eed0288798660783c6f018c69abcea595eb6f3cf7653f8780e818dc`，514760662 字节。部署记录 `logs/jobs-20261213-deployment.json`。
+- 验证边界：源码前端真实本地 DOM 联调、打包 GUI 正常启动、打包 EXE 内部任务闭环均有证据；打包 GUI 自动点击因桌面工具未识别窗口未完成。此前 BOSS 专用浏览器反复刷新，实站筛选/真实发送未验证，不能宣称真实投递成功。
 
