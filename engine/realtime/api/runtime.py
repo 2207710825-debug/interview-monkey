@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,7 +17,41 @@ from ..contracts import Channel
 from ..events import AsyncEventBus
 from ..orchestrator import RealtimePipeline
 from ..qa.detector import ChannelSpeakerGate, RuleQuestionDetector
+from ..recording import PcmWavRecorder, default_recordings_dir
 from ..vad.adaptive import AdaptiveVadSegmenter
+
+log = logging.getLogger("interview_monkey.realtime.capture")
+
+
+class _RecordingTap:
+    """把源音频帧同步写进当前录音器，再原样交给管线。"""
+
+    def __init__(self, source, runtime):
+        self._source = source
+        self._runtime = runtime
+
+    @property
+    def channel(self):
+        return getattr(self._source, "channel", None)
+
+    async def frames(self):
+        async for frame in self._source.frames():
+            recorder = self._runtime._recorder
+            if recorder is not None:
+                try:
+                    channel = getattr(frame.channel, "value", str(frame.channel))
+                    recorder.write(channel, frame.pcm)
+                except Exception as exc:
+                    log.warning("recording_write_failed error=%s", type(exc).__name__)
+            yield frame
+
+    async def close(self):
+        close = getattr(self._source, "close", None)
+        if close:
+            await close()
+
+    def __getattr__(self, name):
+        return getattr(self._source, name)
 
 
 class CaptureRuntime:
@@ -28,6 +63,7 @@ class CaptureRuntime:
         qa_logger=None,
         transcript_logger=None,
         extra_hotwords: tuple = (),
+        recordings_dir: str | Path | None = None,
     ):
         self.cfg = cfg
         self.answer_service = answer_service
@@ -35,6 +71,11 @@ class CaptureRuntime:
         self.transcript_logger = transcript_logger
         self.extra_hotwords = tuple(extra_hotwords)
         self.project_root = Path(project_root)
+        self.recordings_dir = (
+            Path(recordings_dir) if recordings_dir is not None else default_recordings_dir()
+        )
+        self._recorder: PcmWavRecorder | None = None
+        self.last_recordings: list[dict] = []
         self.bus = AsyncEventBus(queue_size=256)
         self.tasks: list[asyncio.Task] = []
         self.sources: list[object] = []
@@ -53,6 +94,8 @@ class CaptureRuntime:
                 audio_stats.append(read_stats())
         if not audio_stats:
             audio_stats = list(self.last_audio_stats)
+        recorder = self._recorder
+        recordings = recorder.describe() if recorder is not None else list(self.last_recordings)
         return {
             "capture": self.state,
             "asr": (
@@ -65,6 +108,9 @@ class CaptureRuntime:
             "error": self.last_error,
             "session_id": self.session_id,
             "capture_started_at": self.started_at,
+            "recording": recorder is not None,
+            "recordings": recordings,
+            "recordings_dir": str(self.recordings_dir),
         }
 
     def _hotwords(self):
@@ -140,8 +186,17 @@ class CaptureRuntime:
             transcript_logger=self.transcript_logger,
         )
 
-    async def start(self, mode: str = "loopback", device=None, session_id: str = "default") -> dict[str, object]:
+    async def start(
+        self,
+        mode: str = "loopback",
+        device=None,
+        session_id: str = "default",
+        record: bool = False,
+    ) -> dict[str, object]:
         if self.tasks:
+            if record and self._recorder is None:
+                self._begin_recording()
+                await self.bus.publish("ui", {"type": "status", "payload": self.status()})
             return {"ok": True, **self.status()}
         if mode not in {"loopback", "mic", "mic_question", "both"}:
             raise ValueError("mode 必须是 loopback、mic、mic_question 或 both")
@@ -149,6 +204,7 @@ class CaptureRuntime:
         self.state = "starting"
         self.last_error = ""
         self.last_audio_stats = []
+        self.last_recordings = []
         self.session_id = str(session_id or "default")
         self.started_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         try:
@@ -182,10 +238,15 @@ class CaptureRuntime:
                 if warm:
                     await warm()
             self.tasks = [
-                asyncio.create_task(pipeline.run(source, session_id), name=f"capture:{index}")
+                asyncio.create_task(
+                    pipeline.run(_RecordingTap(source, self), session_id),
+                    name=f"capture:{index}",
+                )
                 for index, (pipeline, source) in enumerate(zip(pipelines, self.sources))
             ]
             self.state = "capturing"
+            if record:
+                self._begin_recording()
             await self.bus.publish("ui", {"type": "status", "payload": self.status()})
             for task in self.tasks:
                 task.add_done_callback(self._task_done)
@@ -195,6 +256,46 @@ class CaptureRuntime:
             self.last_error = str(exc)
             await self.stop()
             return {"ok": False, **self.status(), "error": str(exc)}
+
+    def _begin_recording(self) -> dict:
+        if self._recorder is not None:
+            return {"ok": True, **self.status()}
+        if not self.tasks or self.state not in {"capturing", "starting"}:
+            return {"ok": False, "error": "请先开始采集，再开始录音", **self.status()}
+        self._recorder = PcmWavRecorder(
+            self.recordings_dir,
+            session_id=self.session_id,
+            sample_rate=16_000,
+        )
+        return {"ok": True, **self.status()}
+
+    async def start_recording(self) -> dict:
+        if self._recorder is None:
+            if self.state != "capturing" or not self.tasks:
+                return {"ok": False, "error": "请先开始采集，再开始录音", **self.status()}
+            result = self._begin_recording()
+            await self.bus.publish("ui", {"type": "status", "payload": self.status()})
+            return result
+        return {"ok": True, **self.status()}
+
+    def _end_recording(self) -> list[dict]:
+        recorder, self._recorder = self._recorder, None
+        if recorder is None:
+            return []
+        try:
+            self.last_recordings = recorder.close()
+        except Exception as exc:
+            log.warning("recording_close_failed error=%s", type(exc).__name__)
+        return list(self.last_recordings)
+
+    async def stop_recording(self) -> dict:
+        files = self._end_recording()
+        if self.state == "capturing":
+            try:
+                await self.bus.publish("ui", {"type": "status", "payload": self.status()})
+            except Exception:
+                pass
+        return {"ok": True, "recordings": files, **self.status()}
 
     def _task_done(self, task: asyncio.Task) -> None:
         if task.cancelled():
@@ -210,6 +311,7 @@ class CaptureRuntime:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        self._end_recording()
         sources, self.sources = self.sources, []
         self.last_audio_stats = [
             read_stats()

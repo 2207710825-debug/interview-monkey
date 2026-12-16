@@ -32,6 +32,9 @@
     button.ghost{background:transparent}
     button.small{padding:5px 9px;font-size:12px;border-radius:7px}
     button.danger{color:var(--danger);border-color:rgba(255,107,122,.45)}
+    #record.recording{color:#ffd4d8;border-color:rgba(255,107,122,.65);background:rgba(255,107,122,calc(.18 * var(--glass-alpha)))}
+    #record.recording:hover{border-color:rgba(255,107,122,.85)}
+    .toast.clickable{cursor:pointer}
     button.icon{padding:5px 8px;background:transparent;border-color:transparent;color:var(--muted);font-size:16px}
     button:disabled{opacity:.42;cursor:not-allowed}
     .hidden{display:none!important}
@@ -267,7 +270,9 @@
     <button id="start" type="button" class="primary">开始采集</button>
     <button id="pause" type="button" disabled>暂停</button>
     <button id="stop" type="button" disabled>停止</button>
+    <button id="record" type="button" class="record-btn" title="录音保存为 WAV（16kHz 单声道）；未采集时会同时开始采集">● 录音</button>
     <button id="clear" type="button" class="ghost">清空上下文</button>
+    <button id="exportTranscript" type="button" class="ghost" title="把本次会话逐字稿保存为 Excel 可打开的 CSV（时间 / 音频文字）">导出逐字稿</button>
     <select id="knowledge" title="知识库"><option value="engine/knowledge">全部知识库</option></select>
     <span id="modeBadge" class="mode-badge" title="">模型：<b id="llmState2">--</b></span>
   </div>
@@ -398,6 +403,8 @@
     viewingSessionId: null,
     isLive: true,
     capturing: false,
+    recording: false,
+    pendingRecord: false,
     paused: false,
     mode: localStorage.getItem(STORAGE.mode) || "context",
     tab: localStorage.getItem(STORAGE.tab) || "transcript",
@@ -485,13 +492,20 @@
     updateAutoScrollButton();
     updateBackLatest();
   }
-  function toast(message, type = "") {
+  function toast(message, type = "", options = {}) {
     const el = $("#toast");
     el.textContent = message;
     el.className = "toast" + (type ? " " + type : "");
+    const onClick = typeof options.onClick === "function" ? options.onClick : null;
+    el.classList.toggle("clickable", Boolean(onClick));
+    el.title = onClick ? (options.title || "点击打开所在文件夹") : "";
+    el.onclick = onClick ? () => { try { onClick(); } catch (error) { /* ignore */ } } : null;
     el.classList.remove("hidden");
     clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(() => el.classList.add("hidden"), 3000);
+    state.toastTimer = setTimeout(
+      () => el.classList.add("hidden"),
+      options.duration || (onClick ? 6000 : 3000),
+    );
   }
   function renderMarkdown(markdown) {
     const text = escapeHtml(markdown || "");
@@ -555,6 +569,7 @@
     $("#captureDot").className = "dot " + (capture === "capturing" ? "on" : capture === "error" ? "error" : "");
     $("#asrDot").className = "dot " + (asr === "connected" ? "on" : "");
     setCaptureUI(capture);
+    setRecordingUI(merged.recording === true);
     const provider = merged.llm_provider || "";
     const model = merged.llm_model || "";
     const label = provider ? provider + (model ? " / " + model : "") : "--";
@@ -633,6 +648,26 @@
     }
   }
 
+  function setRecordingUI(recording) {
+    state.recording = Boolean(recording);
+    const button = $("#record");
+    if (!button) return;
+    button.classList.toggle("recording", state.recording);
+    button.textContent = state.recording ? "■ 结束录音" : "● 录音";
+    button.title = state.recording
+      ? "结束录音并把 WAV 保存到本机录音目录"
+      : "录音保存为 WAV（16kHz 单声道）；未采集时会同时开始采集";
+  }
+
+  async function openFolder(kind) {
+    try {
+      const result = await postJSON("/api/open-folder", { kind });
+      if (result.ok === false) toast(result.error || "打开文件夹失败", "error");
+    } catch (error) {
+      toast("打开文件夹失败：" + error.message, "error");
+    }
+  }
+
   async function getJSON(url) {
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) {
@@ -656,12 +691,12 @@
     return data;
   }
 
-  async function startCapture() {
+  async function startCapture(options = {}) {
     if (state.viewingSessionId) {
       toast("正在查看历史会话，请先点“返回实时”", "error");
-      return;
+      return null;
     }
-    if (state.capturing) return;
+    if (state.capturing) return null;
     state.paused = false;
     $("#pause").textContent = "暂停";
     const button = $("#start");
@@ -672,6 +707,7 @@
       const result = await postJSON("/api/capture/start", {
         mode: $("#source").value,
         session_id: state.sessionId,
+        record: options.record === true,
       });
       if (result.session_id) {
         state.sessionId = result.session_id;
@@ -681,8 +717,15 @@
       if (!state.status || !state.status.llm_provider) refreshStatus();
       if (!result.ok) toast(result.error || "启动采集失败", "error");
       else if (result.capture === "starting") toast("正在加载语音模型…");
+      else if (result.recording && result.recordings_dir) {
+        toast("开始采集并录音，文件保存到：" + result.recordings_dir, "ok", {
+          onClick: () => openFolder("recordings"), duration: 5000,
+        });
+      }
+      return result;
     } catch (error) {
       toast("启动采集失败：" + error.message, "error");
+      return null;
     } finally {
       if (!state.capturing) {
         button.disabled = false;
@@ -691,20 +734,107 @@
     }
   }
 
-  async function stopCapture() {
+  async function startRecording() {
     try {
-      const result = await postJSON("/api/capture/stop");
+      const result = await postJSON("/api/recording/start", {});
+      applyStatus(result);
+      if (result.ok === false) {
+        toast(result.error || result.detail || "开始录音失败", "error");
+      } else if (result.recording) {
+        toast("开始录音（" + (result.recordings_dir || "本机录音目录") + "）", "ok", {
+          onClick: () => openFolder("recordings"), duration: 5000,
+        });
+      }
+    } catch (error) {
+      toast("开始录音失败：" + error.message, "error");
+    }
+  }
+
+  async function stopRecording() {
+    try {
+      const result = await postJSON("/api/recording/stop", {});
+      applyStatus(result);
+      const files = Array.isArray(result.recordings) ? result.recordings : [];
+      if (files.length) {
+        toast("录音已保存：" + files.map((file) => file.path).join("；"), "ok", {
+          onClick: () => openFolder("recordings"), duration: 7000,
+        });
+      } else {
+        toast(result.error || "录音已停止，没有录到音频", "error");
+      }
+      return files;
+    } catch (error) {
+      toast("停止录音失败：" + error.message, "error");
+      return [];
+    }
+  }
+
+  async function toggleRecord() {
+    if (state.recording) {
+      await stopRecording();
+      return;
+    }
+    if (!state.capturing) {
+      await startCapture({ record: true });
+      return;
+    }
+    await startRecording();
+  }
+
+  async function exportTranscript() {
+    const sessionId = state.viewingSessionId || state.sessionId;
+    if (!sessionId) {
+      toast("当前没有可导出的会话", "error");
+      return;
+    }
+    try {
+      const result = await postJSON("/api/sessions/" + encodeURIComponent(sessionId) + "/export", {});
+      if (result.ok && result.path) {
+        toast("逐字稿已保存（" + result.rows + " 条）：" + result.path, "ok", {
+          onClick: () => openFolder("exports"), duration: 7000,
+        });
+      } else {
+        toast(result.error || result.detail || "导出逐字稿失败", "error");
+      }
+    } catch (error) {
+      toast("导出逐字稿失败：" + error.message, "error");
+    }
+  }
+
+  async function stopCapture(options = {}) {
+    try {
+      const result = await postJSON("/api/capture/stop", {
+        export_transcript: options.exportTranscript !== false,
+      });
       state.paused = false;
       applyStatus(result);
       $("#pause").textContent = "暂停";
+      if (!options.silent) {
+        const files = Array.isArray(result.recordings) ? result.recordings : [];
+        const lines = [];
+        if (result.exported && result.exported.path) {
+          lines.push("逐字稿：" + result.exported.path);
+        }
+        if (files.length) {
+          lines.push("录音：" + files.map((file) => file.path).join("；"));
+        }
+        if (lines.length) {
+          toast("已保存到本机 — " + lines.join(" | "), "ok", {
+            onClick: () => openFolder(result.exported && result.exported.path ? "exports" : "recordings"),
+            duration: 8000,
+          });
+        }
+      }
+      return result;
     } catch (error) {
       toast("停止采集失败：" + error.message, "error");
+      return null;
     }
   }
 
   async function togglePause() {
     if (!state.paused) {
-      await stopCapture();
+      await stopCapture({ exportTranscript: false });
       state.paused = true;
       $("#pause").textContent = "继续";
       $("#pause").disabled = false;
@@ -2032,9 +2162,11 @@
       $("#transcriptFollow").classList.toggle("hidden", state.followTranscript);
     }, { passive: true });
 
-    $("#start").onclick = startCapture;
-    $("#stop").onclick = stopCapture;
+    $("#start").onclick = () => startCapture();
+    $("#stop").onclick = () => stopCapture();
     $("#pause").onclick = togglePause;
+    $("#record").onclick = toggleRecord;
+    $("#exportTranscript").onclick = exportTranscript;
     $("#clear").onclick = clearContext;
     $("#send").onclick = sendManual;
     $("#cancelAnswer").onclick = cancelActive;

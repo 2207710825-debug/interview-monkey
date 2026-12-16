@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from ..config import load_config
 from ..contracts import Chunk
-from ..history import RealtimeHistoryStore, valid_session_id
+from ..history import RealtimeHistoryStore, default_export_dir, valid_session_id
 from ..asr.glossary import append_alias, record_correction, suggest_alias
 from ..asr.hotwords import load_hotwords
 from ..asr.postprocess import LocalLLMTranscriptCorrector
@@ -28,6 +28,7 @@ from ..llm.service import RealtimeAnswerService
 from ..latency import LATENCY_METRICS
 from ..mocks import MockLLMProvider
 from ..observability import QALogWriter
+from ..recording import default_recordings_dir
 from ..rag.hybrid import HybridRetriever
 from ..rag.ingest import document_category, ingest_directory
 from ..rag.vault import VaultRetriever
@@ -53,6 +54,15 @@ class CaptureRequest(BaseModel):
     mode: str = Field(default="loopback", pattern="^(loopback|mic|mic_question|both)$")
     device: int | str | None = None
     session_id: str = Field(default="default", min_length=1, max_length=128)
+    record: bool = False
+
+
+class CaptureStopRequest(BaseModel):
+    export_transcript: bool = True
+
+
+class FolderRequest(BaseModel):
+    kind: str = Field(default="exports", pattern="^(exports|recordings)$")
 
 
 class KnowledgeRequest(BaseModel):
@@ -644,6 +654,61 @@ def create_app(
             raise HTTPException(400, str(exc)) from exc
         return {"ok": True, "removed": removed}
 
+    @app.post("/api/sessions/{session_id}/export")
+    async def session_export(session_id: str):
+        """把会话逐字稿导出为本地 CSV（时间 / 音频文字）。"""
+        store = app.state.history_store
+        if store is None:
+            raise HTTPException(404, "当前模式未启用本机会话历史")
+        if not valid_session_id(session_id):
+            raise HTTPException(400, "session_id 格式不合法")
+        try:
+            exported = await asyncio.to_thread(store.export_transcript, session_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(500, f"写入逐字稿失败：{exc}") from exc
+        return {"ok": True, **exported}
+
+    @app.post("/api/recording/start")
+    async def recording_start():
+        runtime = app.state.capture_runtime
+        starter = getattr(runtime, "start_recording", None)
+        if starter is None:
+            return {"ok": False, "error": "当前模式不支持录音"}
+        return await starter()
+
+    @app.post("/api/recording/stop")
+    async def recording_stop():
+        runtime = app.state.capture_runtime
+        stopper = getattr(runtime, "stop_recording", None)
+        if stopper is None:
+            return {"ok": False, "error": "当前模式不支持录音", "recordings": []}
+        return await stopper()
+
+    @app.post("/api/open-folder")
+    async def open_folder(body: FolderRequest):
+        if body.kind == "exports":
+            store = app.state.history_store
+            target = Path(getattr(store, "export_dir", None) or default_export_dir())
+        else:
+            runtime = app.state.capture_runtime
+            target = Path(getattr(runtime, "recordings_dir", None) or default_recordings_dir())
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            if os.name == "nt":
+                os.startfile(str(target))  # type: ignore[attr-defined]
+            else:
+                import subprocess
+                subprocess.Popen(
+                    ["open" if os.uname().sysname == "Darwin" else "xdg-open", str(target)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+        except Exception as exc:
+            log.warning("open_folder_failed kind=%s error=%s", body.kind, exc)
+            return {"ok": False, "error": str(exc), "path": str(target)}
+        return {"ok": True, "path": str(target)}
+
     @app.post("/api/answer/cancel")
     async def answer_cancel(body: ContextRequest):
         await app.state.answer_service.cancel(body.session_id)
@@ -651,11 +716,28 @@ def create_app(
 
     @app.post("/api/capture/start")
     async def capture_start(body: CaptureRequest):
-        return await app.state.capture_runtime.start(body.mode, body.device, body.session_id)
+        return await app.state.capture_runtime.start(
+            body.mode, body.device, body.session_id, record=body.record,
+        )
 
     @app.post("/api/capture/stop")
-    async def capture_stop():
-        return await app.state.capture_runtime.stop()
+    async def capture_stop(body: CaptureStopRequest | None = None):
+        runtime = app.state.capture_runtime
+        session_id = str(getattr(runtime, "session_id", "") or "default")
+        result = await runtime.stop()
+        exported = None
+        should_export = body is None or body.export_transcript
+        store = app.state.history_store
+        if should_export and store is not None:
+            try:
+                exported = await asyncio.to_thread(store.export_transcript, session_id)
+            except ValueError:
+                exported = None
+            except Exception as exc:
+                log.warning("transcript_auto_export_failed error=%s", type(exc).__name__)
+        result.setdefault("recordings", [])
+        result["exported"] = exported
+        return result
 
     @app.get("/api/events")
     async def events(request: Request):

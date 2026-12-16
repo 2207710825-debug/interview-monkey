@@ -14,6 +14,7 @@
 - **实时问答工作台**：问题自动识别、Q&A 时间线、上下文侧栏、来源引用、转写纠错、会话历史、手动提问、停止生成/重新回答；切换模型无需重启。
 - **本地知识库**：个人笔记、牛客题、微信资料、XMind 思维导图、PDF 资料均可导入；BM25 + 向量混合检索，只在本机建立索引。
 - **简历个性化**：个人简历 DOCX 可导入本机知识库，实时回答在项目/技能问题上引用真实经历；电话、邮箱等联系方式不会写入索引或提示词。
+- **本机录音与逐字稿**：实时页可一键录音（16 kHz 单声道 WAV，系统声音/麦克风分通道保存）；停止采集时自动把逐字稿导出为「时间 / 音频文字」两列的 CSV，Excel 可直接打开。
 - **练习题库**：内置题库 + 本地导入题库；支持语音或文本作答、评分、参考答案、练习记录。
 - **会议纪要**：关键词、数字/金额/时间、结论、待办自动提取，可复制/下载。
 - **桌面体验**：无边框深色玻璃界面、可调整背景不透明度、右下角缩放、窗口置顶、全局快捷键、摄像头手势控制；任务栏图标可隐藏（`Ctrl+Shift+H` 切换）。
@@ -23,7 +24,7 @@
 
 ## 快速开始（直接使用）
 
-1. 打开 [Releases](https://github.com/2207710825-debug/interview-monkey/releases/latest)，下载 `InterviewMonkey-v1.2.3.exe`（或对应最新版本）。
+1. 打开 [Releases](https://github.com/2207710825-debug/interview-monkey/releases/latest)，下载 `InterviewMonkey-v1.3.0.exe`（或对应最新版本）。
 2. 系统要求：Windows 10/11 x64，已安装 **Microsoft Edge WebView2 Runtime**（Win11 通常自带）。
 3. 双击运行。首次使用在「模型设置」中填写 DeepSeek Key，或启动本地 Ollama 后选择 Ollama；不填 Key 也能使用本地规则兜底和练习题库。
 4. 需要实时问答时，在「智能问答」页选择音源（系统声音 / 麦克风），点击开始监听。
@@ -35,7 +36,9 @@ exe 已包含应用代码、两套本地 ASR 模型和界面资源；**不包含
 ```text
 %APPDATA%\InterviewMonkey\
 ├─ config.json           # 模型/检索设置（API Key 只存本机）
-├─ knowledge\            # notes.jsonl、nowcoder.jsonl、wechat_notes.jsonl、study_notes.jsonl…
+├─ knowledge\            # notes.jsonl、nowcoder.jsonl、wechat_notes.jsonl、study_notes.jsonl、resume.jsonl…
+├─ recordings\           # 录音_YYYYMMDD_HHMMSS_系统声音.wav / _麦克风.wav（实时页「● 录音」）
+├─ exports\              # 逐字稿_<会话>_YYYYMMDD_HHMMSS.csv（时间 / 音频文字，Excel 可直接打开）
 ├─ qa.jsonl              # 实时问答历史
 ├─ transcripts.jsonl     # 转写历史
 └─ app.log               # 诊断日志
@@ -151,7 +154,7 @@ python -m venv .venv
 .venv-pack\Scripts\python.exe -m pytest tests -q
 ```
 
-当前回归结果：**186 passed，177 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
+当前回归结果：**227 passed，177 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
 
 ---
 

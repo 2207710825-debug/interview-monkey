@@ -186,14 +186,29 @@ class FixtureCaptureRuntime:
             "error": self.last_error,
             "session_id": self.session_id,
             "capture_started_at": self.started_at,
+            "recording": False,
+            "recordings": [],
+            "recordings_dir": "",
             "mock": True,
         }
+
+    async def start_recording(self) -> dict[str, Any]:
+        return {"ok": False, "error": "mock 模式不支持录音", **self.status()}
+
+    async def stop_recording(self) -> dict[str, Any]:
+        return {"ok": True, "recordings": [], **self.status()}
 
     async def _publish(self, kind: str, payload: dict[str, Any]) -> None:
         await self.bus.publish("ui", {"type": kind, "payload": payload})
 
-    async def start(self, mode: str = "loopback", device=None, session_id: str = "default") -> dict[str, Any]:
-        del device
+    async def start(
+        self,
+        mode: str = "loopback",
+        device=None,
+        session_id: str = "default",
+        record: bool = False,
+    ) -> dict[str, Any]:
+        del device, record
         if mode not in {"loopback", "mic", "mic_question", "both"}:
             return {"ok": False, **self.status(), "error": "mode 无效"}
         if self.state == "capturing":

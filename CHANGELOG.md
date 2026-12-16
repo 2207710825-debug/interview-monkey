@@ -3,6 +3,17 @@
 > 版本号遵循语义化版本：`主版本.次版本.修订号`（major.minor.patch）
 > 每次发版用 `python release.py --version x.y.z --note "..."` 自动记录，同时快照源码到 `versions/` 目录。
 
+## [1.3.0] - 2026-12-16
+
+### 新增 —— 本机录音与逐字稿导出
+- 新增实时录音：实时页底栏「● 录音」按钮把送往 ASR 的同一份 16 kHz 单声道音频写成本机 WAV，系统声音与麦克风分别保存；未开始采集时点击会同时开始采集
+- 停止采集时自动结束录音并保留已录文件；状态栏返回 `recording` / `recordings` / `recordings_dir`，录音默认保存在 `%APPDATA%\InterviewMonkey\recordings\`
+- 新增逐字稿导出：底栏「导出逐字稿」或停止采集时自动把当前会话转写保存为 CSV，两列为 **时间 / 音频文字**（与 Excel 表格一致），UTF-8 BOM 编码可直接用 Excel 打开
+- 逐字稿时间按每句话 `start_ms` 还原为本机墙钟时间（精确到秒），相邻句子保持原始语音间隔
+- 导出默认保存在 `%APPDATA%\InterviewMonkey\exports\`；保存提示可点击打开所在文件夹（`/api/open-folder`，只允许打开导出/录音目录）
+- 新增接口：`POST /api/recording/start`、`POST /api/recording/stop`、`POST /api/sessions/{session_id}/export`、`POST /api/open-folder`；`POST /api/capture/start` 支持 `record: true`，`POST /api/capture/stop` 默认自动导出逐字稿（暂停时不导出）
+- 新增 `tests/test_realtime_recording_export.py`：WAV 写入与分通道、录音 tap、运行时录音启停、CSV 列名/时间/编码、接口与自动导出
+
 ## [1.2.3] - 2026-12-11
 
 ### 简历个性化与问答区透明度修复

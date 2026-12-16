@@ -6,11 +6,12 @@
 """
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,57 @@ from .observability import default_qa_log_path
 
 
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+
+
+def default_export_dir() -> Path:
+    """逐字稿导出目录，默认 %APPDATA%\\InterviewMonkey\\exports。"""
+    override = os.environ.get("MH_EXPORT_DIR")
+    if override:
+        return Path(override).expanduser()
+    appdata = os.environ.get("APPDATA")
+    base = Path(appdata) if appdata else Path.home() / ".config"
+    return base / "InterviewMonkey" / "exports"
+
+
+def _parse_recorded_at(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _transcript_local_times(rows: list[dict[str, Any]]) -> list[str]:
+    """按图片的格式给出每条转写说话开始时的本机时间。
+
+    转写记录的 ``recorded_at`` 是定稿落盘时间（约等于话语结束），直接拿来
+    显示会让相邻两句话的时间挤在一起。这里先用 ``recorded_at - end_ms``
+    估算采集开始的墙钟时间，再用 ``start_ms`` 还原每句话的开始时刻。
+    """
+    base: datetime | None = None
+    for row in rows:
+        recorded = _parse_recorded_at(row.get("recorded_at"))
+        end_ms = row.get("end_ms")
+        if recorded is not None and isinstance(end_ms, (int, float)) and end_ms >= 0:
+            base = recorded - timedelta(milliseconds=float(end_ms))
+            break
+    times: list[str] = []
+    for row in rows:
+        moment: datetime | None = None
+        start_ms = row.get("start_ms")
+        if base is not None and isinstance(start_ms, (int, float)) and start_ms >= 0:
+            moment = base + timedelta(milliseconds=float(start_ms))
+        if moment is None:
+            moment = _parse_recorded_at(row.get("recorded_at"))
+        if moment is None:
+            times.append("")
+        else:
+            times.append(moment.astimezone().strftime("%Y-%m-%d %H:%M:%S"))
+    return times
 
 
 def valid_session_id(session_id: str | None) -> bool:
@@ -97,6 +149,7 @@ class RealtimeHistoryStore:
         self,
         qa_path: str | Path | None = None,
         transcript_path: str | Path | None = None,
+        export_dir: str | Path | None = None,
     ):
         self.qa_path = Path(qa_path) if qa_path is not None else default_qa_log_path()
         self.transcript_path = (
@@ -104,6 +157,7 @@ class RealtimeHistoryStore:
             if transcript_path is not None
             else self.qa_path.with_name("transcripts.jsonl")
         )
+        self.export_dir = Path(export_dir) if export_dir is not None else default_export_dir()
         self._lock = threading.Lock()
 
     # ---------- 写 ----------
@@ -227,4 +281,59 @@ class RealtimeHistoryStore:
             "transcript_count": len(transcript),
             "qa": qa,
             "transcript": transcript,
+        }
+
+    # ---------- 逐字稿导出 ----------
+    def export_transcript(
+        self,
+        session_id: str,
+        *,
+        output_dir: str | Path | None = None,
+        filename: str | None = None,
+    ) -> dict[str, Any]:
+        """把一次会话的逐字稿写成 Excel 可直接打开的 CSV（时间 / 音频文字）。
+
+        文件使用 UTF-8 BOM 编码，中文列名和正文在 Excel 里不会乱码。
+        """
+        detail = self.get_session(session_id, limit_qa=0, limit_transcript=0)
+        if detail is None:
+            raise ValueError("会话不存在或还没有逐字稿")
+        rows = [
+            row for row in detail["transcript"]
+            if isinstance(row.get("text"), str) and row["text"].strip()
+        ]
+        if not rows:
+            raise ValueError("该会话还没有逐字稿")
+        times = _transcript_local_times(rows)
+        directory = Path(output_dir) if output_dir is not None else self.export_dir
+        directory.mkdir(parents=True, exist_ok=True)
+        if filename:
+            target = directory / filename
+        else:
+            safe_session = re.sub(r"[^A-Za-z0-9_-]+", "_", session_id).strip("_")[:24] or "会话"
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            target = directory / f"逐字稿_{safe_session}_{stamp}.csv"
+            suffix = 1
+            while target.exists():
+                suffix += 1
+                target = directory / f"逐字稿_{safe_session}_{stamp}_{suffix}.csv"
+        temporary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+        try:
+            with temporary.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("时间", "音频文字"))
+                for row, moment in zip(rows, times):
+                    writer.writerow((moment, row["text"].strip()))
+            os.replace(temporary, target)
+        finally:
+            try:
+                if temporary.exists():
+                    temporary.unlink()
+            except OSError:
+                pass
+        return {
+            "path": str(target.resolve()),
+            "filename": target.name,
+            "rows": len(rows),
+            "columns": ["时间", "音频文字"],
         }
