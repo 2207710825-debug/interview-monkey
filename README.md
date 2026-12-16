@@ -168,7 +168,7 @@ D:\ruanjian\python\python.exe -m venv --clear .venv-pack
   --distpath dist-realtime --workpath build-realtime 面试猴.spec
 ```
 
-产物为 `dist-realtime\面试猴.exe`。当前版本 exe 约 450 MB，包含本地 ASR 模型；GitHub 仓库只保存源码，exe 通过 Release 资产分发，不进入 Git 历史。
+产物为 `dist-realtime\面试猴.exe`。当前版本 exe 约 490 MB，包含本地 ASR 模型；GitHub 仓库只保存源码，exe 通过 Release 资产分发，不进入 Git 历史。
 
 ---
 
