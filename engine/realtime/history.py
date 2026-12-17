@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from ..app_paths import app_base_dir
 from .observability import default_qa_log_path
 
 
@@ -29,13 +30,11 @@ SPEAKER_LABELS = {
 
 
 def default_export_dir() -> Path:
-    """逐字稿导出目录，默认 %APPDATA%\\InterviewMonkey\\exports。"""
+    """逐字稿导出目录：程序所在目录下的 exports（可用 MH_EXPORT_DIR 覆盖）。"""
     override = os.environ.get("MH_EXPORT_DIR")
     if override:
         return Path(override).expanduser()
-    appdata = os.environ.get("APPDATA")
-    base = Path(appdata) if appdata else Path.home() / ".config"
-    return base / "InterviewMonkey" / "exports"
+    return app_base_dir() / "exports"
 
 
 def _parse_recorded_at(value: Any) -> datetime | None:

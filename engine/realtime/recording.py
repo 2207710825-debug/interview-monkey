@@ -14,6 +14,8 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
+from ..app_paths import app_base_dir
+
 CHANNEL_LABELS = {
     "loopback": "系统声音",
     "mic": "麦克风",
@@ -21,12 +23,11 @@ CHANNEL_LABELS = {
 
 
 def default_recordings_dir() -> Path:
+    """录音目录：程序所在目录下的 recordings（可用 MH_RECORDINGS_DIR 覆盖）。"""
     override = os.environ.get("MH_RECORDINGS_DIR")
     if override:
         return Path(override).expanduser()
-    appdata = os.environ.get("APPDATA")
-    base = Path(appdata) if appdata else Path.home() / ".config"
-    return base / "InterviewMonkey" / "recordings"
+    return app_base_dir() / "recordings"
 
 
 class PcmWavRecorder:

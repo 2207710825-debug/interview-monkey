@@ -13,6 +13,8 @@ dist*/
 *.pkg
 
 # Local credentials, user state, and recordings
+/recordings/
+/exports/
 .env*
 !.env.example
 .workbuddy/

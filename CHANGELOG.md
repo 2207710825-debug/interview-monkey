@@ -3,6 +3,15 @@
 > 版本号遵循语义化版本：`主版本.次版本.修订号`（major.minor.patch）
 > 每次发版用 `python release.py --version x.y.z --note "..."` 自动记录，同时快照源码到 `versions/` 目录。
 
+## [1.4.1] - 2026-12-17
+
+### 录音与逐字稿改存到程序目录
+- 录音文件默认保存到 `E:\面试猴\面试猴-app\recordings\`（打包运行为 exe 所在目录），不再写入 `%APPDATA%`
+- 逐字稿导出默认保存到 `E:\面试猴\面试猴-app\exports\`，提示条和「打开文件夹」按钮同步指向新目录
+- 新增 `engine/app_paths.py`：源码运行取项目根目录，PyInstaller 单文件运行取 exe 所在目录；`MH_RECORDINGS_DIR` / `MH_EXPORT_DIR` 环境变量仍可覆盖
+- 旧 `%APPDATA%\InterviewMonkey\recordings`、`exports` 中已有的文件已迁移到新目录
+- 新增源码/打包两种运行模式下默认目录定位的回归测试
+
 ## [1.4.0] - 2026-12-17
 
 ### 逐字稿优化 —— 同时记录双方声音 + Excel 问答表

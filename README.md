@@ -24,7 +24,7 @@
 
 ## 快速开始（直接使用）
 
-1. 打开 [Releases](https://github.com/2207710825-debug/interview-monkey/releases/latest)，下载 `InterviewMonkey-v1.4.0.exe`（或对应最新版本）。
+1. 打开 [Releases](https://github.com/2207710825-debug/interview-monkey/releases/latest)，下载 `InterviewMonkey-v1.3.0.exe`（或对应最新版本）。
 2. 系统要求：Windows 10/11 x64，已安装 **Microsoft Edge WebView2 Runtime**（Win11 通常自带）。
 3. 双击运行。首次使用在「模型设置」中填写 DeepSeek Key，或启动本地 Ollama 后选择 Ollama；不填 Key 也能使用本地规则兜底和练习题库。
 4. 需要实时问答时，在「智能问答」页选择音源（默认「系统声音 + 麦克风（完整对话）」），点击开始监听。
@@ -34,11 +34,13 @@ exe 已包含应用代码、两套本地 ASR 模型和界面资源；**不包含
 本机数据目录：
 
 ```text
+E:\面试猴\面试猴-app\          # 程序所在目录（打包运行时为 exe 所在目录）
+├─ recordings\                 # 录音_YYYYMMDD_HHMMSS_系统声音.wav / _麦克风.wav（实时页「● 录音」）
+└─ exports\                    # 逐字稿_<会话>_YYYYMMDD_HHMMSS.xlsx（时间/说话人/音频文字/问题/回答）
+
 %APPDATA%\InterviewMonkey\
 ├─ config.json           # 模型/检索设置（API Key 只存本机）
 ├─ knowledge\            # notes.jsonl、nowcoder.jsonl、wechat_notes.jsonl、study_notes.jsonl、resume.jsonl…
-├─ recordings\           # 录音_YYYYMMDD_HHMMSS_系统声音.wav / _麦克风.wav（实时页「● 录音」）
-├─ exports\              # 逐字稿_<会话>_YYYYMMDD_HHMMSS.xlsx（时间/说话人/音频文字/问题/回答）
 ├─ qa.jsonl              # 实时问答历史
 ├─ transcripts.jsonl     # 转写历史
 └─ app.log               # 诊断日志
@@ -154,7 +156,7 @@ python -m venv .venv
 .venv-pack\Scripts\python.exe -m pytest tests -q
 ```
 
-当前回归结果：**230 passed，177 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
+当前回归结果：**232 passed，177 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
 
 ---
 

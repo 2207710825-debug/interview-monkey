@@ -347,6 +347,34 @@ class TestTranscriptExport(unittest.TestCase):
         self.assertRegex(html, r'<option value="loopback"')
 
 
+class TestOutputDirectories(unittest.TestCase):
+    def test_defaults_live_under_app_folder_for_source_runs(self):
+        from engine.realtime.history import default_export_dir
+        from engine.realtime.recording import default_recordings_dir
+
+        env = {k: v for k, v in os.environ.items() if k not in {"MH_EXPORT_DIR", "MH_RECORDINGS_DIR"}}
+        with mock.patch.dict(os.environ, env, clear=True):
+            root = Path(ROOT).resolve()
+            self.assertEqual(default_recordings_dir().resolve(), (root / "recordings").resolve())
+            self.assertEqual(default_export_dir().resolve(), (root / "exports").resolve())
+
+    def test_frozen_exe_uses_exe_directory(self):
+        from engine import app_paths
+        from engine.realtime.history import default_export_dir
+        from engine.realtime.recording import default_recordings_dir
+
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / "面试猴.exe"
+            env = {k: v for k, v in os.environ.items() if k not in {"MH_EXPORT_DIR", "MH_RECORDINGS_DIR"}}
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(app_paths.sys, "frozen", True, create=True), \
+                    mock.patch.object(app_paths.sys, "executable", str(exe)):
+                base = Path(directory).resolve()
+                self.assertEqual(app_paths.app_base_dir(), base)
+                self.assertEqual(default_recordings_dir().resolve(), (base / "recordings").resolve())
+                self.assertEqual(default_export_dir().resolve(), (base / "exports").resolve())
+
+
 class TestRecordingExportApi(_AsyncCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
