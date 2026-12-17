@@ -261,18 +261,18 @@
     </div>
   </div>
   <div class="controls">
-    <select id="source" title="采集音源">
-      <option value="loopback">系统声音（提问方）</option>
-      <option value="mic">麦克风（仅上下文）</option>
+    <select id="source" title="采集音源；完整逐字稿请用「系统声音 + 麦克风」">
+      <option value="both" selected>系统声音 + 麦克风（完整对话）</option>
+      <option value="loopback">系统声音（仅对方）</option>
+      <option value="mic">麦克风（仅我的声音）</option>
       <option value="mic_question">麦克风（提问方）</option>
-      <option value="both">系统声音 + 麦克风</option>
     </select>
     <button id="start" type="button" class="primary">开始采集</button>
     <button id="pause" type="button" disabled>暂停</button>
     <button id="stop" type="button" disabled>停止</button>
     <button id="record" type="button" class="record-btn" title="录音保存为 WAV（16kHz 单声道）；未采集时会同时开始采集">● 录音</button>
     <button id="clear" type="button" class="ghost">清空上下文</button>
-    <button id="exportTranscript" type="button" class="ghost" title="把本次会话逐字稿保存为 Excel 可打开的 CSV（时间 / 音频文字）">导出逐字稿</button>
+    <button id="exportTranscript" type="button" class="ghost" title="把本次会话的逐字稿与问答保存为 Excel 表格（时间 / 说话人 / 音频文字 / 问题 / 回答）">导出逐字稿</button>
     <select id="knowledge" title="知识库"><option value="engine/knowledge">全部知识库</option></select>
     <span id="modeBadge" class="mode-badge" title="">模型：<b id="llmState2">--</b></span>
   </div>

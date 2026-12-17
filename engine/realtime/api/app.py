@@ -655,15 +655,19 @@ def create_app(
         return {"ok": True, "removed": removed}
 
     @app.post("/api/sessions/{session_id}/export")
-    async def session_export(session_id: str):
-        """把会话逐字稿导出为本地 CSV（时间 / 音频文字）。"""
+    async def session_export(session_id: str, format: str = "xlsx"):
+        """把会话逐字稿与问答导出为本地表格（默认 Excel .xlsx，可传 format=csv）。"""
         store = app.state.history_store
         if store is None:
             raise HTTPException(404, "当前模式未启用本机会话历史")
         if not valid_session_id(session_id):
             raise HTTPException(400, "session_id 格式不合法")
+        if format not in {"xlsx", "csv"}:
+            raise HTTPException(400, "导出格式只支持 xlsx 或 csv")
         try:
-            exported = await asyncio.to_thread(store.export_transcript, session_id)
+            exported = await asyncio.to_thread(
+                store.export_transcript, session_id, file_format=format,
+            )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         except OSError as exc:

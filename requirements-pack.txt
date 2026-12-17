@@ -7,3 +7,4 @@ pyaudiowpatch==0.2.12.9
 pypinyin==0.55.0
 playwright==1.66.0
 jsonschema==4.26.0
+openpyxl==3.1.5

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import re
 import threading
@@ -19,6 +20,12 @@ from .observability import default_qa_log_path
 
 
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+
+EXPORT_COLUMNS = ("时间", "说话人", "音频文字", "问题", "回答")
+SPEAKER_LABELS = {
+    "loopback": "对方",
+    "mic": "我",
+}
 
 
 def default_export_dir() -> Path:
@@ -43,33 +50,198 @@ def _parse_recorded_at(value: Any) -> datetime | None:
     return parsed
 
 
-def _transcript_local_times(rows: list[dict[str, Any]]) -> list[str]:
-    """按图片的格式给出每条转写说话开始时的本机时间。
+def _format_local(moment: datetime | None) -> str:
+    if moment is None:
+        return ""
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
-    转写记录的 ``recorded_at`` 是定稿落盘时间（约等于话语结束），直接拿来
-    显示会让相邻两句话的时间挤在一起。这里先用 ``recorded_at - end_ms``
-    估算采集开始的墙钟时间，再用 ``start_ms`` 还原每句话的开始时刻。
+
+def _session_base_time(
+    transcript_rows: list[dict[str, Any]],
+    qa_rows: list[dict[str, Any]],
+) -> datetime | None:
+    """估算采集开始的本机墙钟时间。
+
+    转写/问答里的 ``recorded_at`` 是定稿落盘时间（约等于话语结束），
+    直接显示会让相邻句子挤在一起。用 ``recorded_at - end_ms`` 得到采集
+    起点，再用每句话的 ``start_ms`` 还原说话开始时刻。
     """
-    base: datetime | None = None
-    for row in rows:
+    candidates: list[tuple[float, datetime]] = []
+    for row in transcript_rows:
         recorded = _parse_recorded_at(row.get("recorded_at"))
         end_ms = row.get("end_ms")
-        if recorded is not None and isinstance(end_ms, (int, float)) and end_ms >= 0:
-            base = recorded - timedelta(milliseconds=float(end_ms))
-            break
-    times: list[str] = []
-    for row in rows:
-        moment: datetime | None = None
+        if recorded is None or not isinstance(end_ms, (int, float)) or end_ms < 0:
+            continue
         start_ms = row.get("start_ms")
-        if base is not None and isinstance(start_ms, (int, float)) and start_ms >= 0:
-            moment = base + timedelta(milliseconds=float(start_ms))
-        if moment is None:
-            moment = _parse_recorded_at(row.get("recorded_at"))
-        if moment is None:
-            times.append("")
-        else:
-            times.append(moment.astimezone().strftime("%Y-%m-%d %H:%M:%S"))
-    return times
+        order = float(start_ms) if isinstance(start_ms, (int, float)) and start_ms >= 0 else 0.0
+        candidates.append((order, recorded - timedelta(milliseconds=float(end_ms))))
+    if not candidates:
+        for row in qa_rows:
+            recorded = _parse_recorded_at(row.get("recorded_at"))
+            end_ms = row.get("question_end_ms")
+            if recorded is None or not isinstance(end_ms, (int, float)) or end_ms < 0:
+                continue
+            start_ms = row.get("question_start_ms")
+            order = float(start_ms) if isinstance(start_ms, (int, float)) and start_ms >= 0 else 0.0
+            candidates.append((order, recorded - timedelta(milliseconds=float(end_ms))))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0])
+    return candidates[0][1]
+
+
+def _moment_for(base: datetime | None, recorded_value: Any, start_ms: Any) -> datetime | None:
+    if base is not None and isinstance(start_ms, (int, float)) and start_ms >= 0:
+        return base + timedelta(milliseconds=float(start_ms))
+    return _parse_recorded_at(recorded_value)
+
+
+def _plain_text(value: Any) -> str:
+    """去掉 Markdown 标记，保留适合 Excel 单元格阅读的换行文本。"""
+    text = str(value or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"```[A-Za-z0-9_+-]*\n?", "", text)
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
+    text = re.sub(r"__([^_\n]+)__", r"\1", text)
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    text = re.sub(r"(?m)^[ \t]{0,3}#{1,6}[ \t]*", "", text)
+    text = re.sub(r"(?m)^[ \t]*[-*][ \t]+", "• ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def _build_export_entries(detail: dict[str, Any]) -> list[dict[str, Any]]:
+    transcript_rows = [
+        row for row in (detail.get("transcript") or [])
+        if isinstance(row.get("text"), str) and row["text"].strip()
+    ]
+    qa_rows = sorted(
+        (row for row in (detail.get("qa") or []) if isinstance(row, dict)),
+        key=_row_time,
+    )
+    has_qa = any(
+        str(row.get("question") or row.get("corrected_text") or row.get("raw_text") or "").strip()
+        or str(row.get("answer") or "").strip()
+        for row in qa_rows
+    )
+    if not transcript_rows and not has_qa:
+        raise ValueError("该会话还没有逐字稿或问答")
+    base = _session_base_time(transcript_rows, qa_rows)
+    entries: list[dict[str, Any]] = []
+    by_utterance: dict[str, dict[str, Any]] = {}
+    for row in transcript_rows:
+        moment = _moment_for(base, row.get("recorded_at"), row.get("start_ms"))
+        channel = str(row.get("channel") or "")
+        entry = {
+            "moment": moment,
+            "time": _format_local(moment),
+            "speaker": SPEAKER_LABELS.get(channel, channel),
+            "text": row["text"].strip(),
+            "question": "",
+            "answer": "",
+        }
+        entries.append(entry)
+        utterance_id = row.get("utterance_id")
+        if utterance_id:
+            by_utterance.setdefault(str(utterance_id), entry)
+    for qa in qa_rows:
+        question = _plain_text(
+            qa.get("question") or qa.get("corrected_text") or qa.get("raw_text") or ""
+        )
+        answer = _plain_text(qa.get("answer") or "")
+        if not question and not answer:
+            continue
+        utterance_id = qa.get("utterance_id")
+        target = by_utterance.get(str(utterance_id)) if utterance_id else None
+        if target is not None:
+            target["question"] = question
+            target["answer"] = answer
+            continue
+        moment = _moment_for(base, qa.get("recorded_at"), qa.get("question_start_ms"))
+        entries.append({
+            "moment": moment,
+            "time": _format_local(moment),
+            "speaker": "",
+            "text": "",
+            "question": question,
+            "answer": answer,
+        })
+    entries.sort(key=lambda item: item["moment"].timestamp() if item["moment"] else float("inf"))
+    return entries
+
+
+def _display_width(text: str) -> int:
+    return sum(2 if ord(char) > 127 else 1 for char in text)
+
+
+def _estimate_lines(text: str, width: int) -> int:
+    if not text:
+        return 1
+    capacity = max(8, width - 2)
+    total = 0
+    for paragraph in str(text).split("\n"):
+        total += max(1, math.ceil(_display_width(paragraph) / capacity))
+    return total
+
+
+def _write_xlsx_transcript(target: Path, entries: list[dict[str, Any]]) -> None:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "逐字稿"
+    sheet.append(list(EXPORT_COLUMNS))
+    header_fill = PatternFill("solid", fgColor="1F4E79")
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    widths = (20, 10, 58, 34, 60)
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    sheet.row_dimensions[1].height = 22
+    for entry in entries:
+        sheet.append([
+            entry["time"], entry["speaker"], entry["text"], entry["question"], entry["answer"],
+        ])
+    for row_index, entry in enumerate(entries, start=2):
+        values = (
+            entry["time"], entry["speaker"], entry["text"], entry["question"], entry["answer"],
+        )
+        max_lines = 1
+        for column_index, value in enumerate(values, start=1):
+            cell = sheet.cell(row=row_index, column=column_index)
+            cell.alignment = Alignment(
+                horizontal="center" if column_index in (1, 2) else "left",
+                vertical="top",
+                wrap_text=True,
+            )
+            max_lines = max(max_lines, _estimate_lines(str(value or ""), widths[column_index - 1]))
+        sheet.row_dimensions[row_index].height = min(409, max(20, max_lines * 15.5 + 4))
+    sheet.freeze_panes = "A2"
+    if entries:
+        sheet.auto_filter.ref = f"A1:{get_column_letter(len(EXPORT_COLUMNS))}{len(entries) + 1}"
+    workbook.save(str(target))
+
+
+def _write_csv_transcript(target: Path, entries: list[dict[str, Any]]) -> None:
+    with target.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(EXPORT_COLUMNS)
+        for entry in entries:
+            writer.writerow([
+                entry["time"], entry["speaker"], entry["text"], entry["question"], entry["answer"],
+            ])
+
+
+def _transcript_local_times(rows: list[dict[str, Any]]) -> list[str]:
+    """兼容旧调用：给出每条转写开始时的本机时间字符串。"""
+    base = _session_base_time(rows, [])
+    return [
+        _format_local(_moment_for(base, row.get("recorded_at"), row.get("start_ms")))
+        for row in rows
+    ]
 
 
 def valid_session_id(session_id: str | None) -> bool:
@@ -290,40 +462,39 @@ class RealtimeHistoryStore:
         *,
         output_dir: str | Path | None = None,
         filename: str | None = None,
+        file_format: str = "xlsx",
     ) -> dict[str, Any]:
-        """把一次会话的逐字稿写成 Excel 可直接打开的 CSV（时间 / 音频文字）。
+        """把一次会话的逐字稿与问答写成表格（时间/说话人/音频文字/问题/回答）。
 
-        文件使用 UTF-8 BOM 编码，中文列名和正文在 Excel 里不会乱码。
+        默认输出带列宽、自动换行和表头样式的 ``.xlsx``，Excel 打开即可阅读；
+        也可以指定 ``file_format="csv"`` 输出 UTF-8 BOM 的 CSV。
         """
+        fmt = str(file_format or "xlsx").lower()
+        if fmt not in {"xlsx", "csv"}:
+            raise ValueError("导出格式只支持 xlsx 或 csv")
         detail = self.get_session(session_id, limit_qa=0, limit_transcript=0)
         if detail is None:
             raise ValueError("会话不存在或还没有逐字稿")
-        rows = [
-            row for row in detail["transcript"]
-            if isinstance(row.get("text"), str) and row["text"].strip()
-        ]
-        if not rows:
-            raise ValueError("该会话还没有逐字稿")
-        times = _transcript_local_times(rows)
+        entries = _build_export_entries(detail)
         directory = Path(output_dir) if output_dir is not None else self.export_dir
         directory.mkdir(parents=True, exist_ok=True)
+        extension = ".xlsx" if fmt == "xlsx" else ".csv"
         if filename:
             target = directory / filename
         else:
             safe_session = re.sub(r"[^A-Za-z0-9_-]+", "_", session_id).strip("_")[:24] or "会话"
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            target = directory / f"逐字稿_{safe_session}_{stamp}.csv"
+            target = directory / f"逐字稿_{safe_session}_{stamp}{extension}"
             suffix = 1
             while target.exists():
                 suffix += 1
-                target = directory / f"逐字稿_{safe_session}_{stamp}_{suffix}.csv"
-        temporary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+                target = directory / f"逐字稿_{safe_session}_{stamp}_{suffix}{extension}"
+        temporary = directory / f".{target.stem}.{os.getpid()}.tmp{target.suffix}"
         try:
-            with temporary.open("w", encoding="utf-8-sig", newline="") as stream:
-                writer = csv.writer(stream)
-                writer.writerow(("时间", "音频文字"))
-                for row, moment in zip(rows, times):
-                    writer.writerow((moment, row["text"].strip()))
+            if fmt == "xlsx":
+                _write_xlsx_transcript(temporary, entries)
+            else:
+                _write_csv_transcript(temporary, entries)
             os.replace(temporary, target)
         finally:
             try:
@@ -334,6 +505,7 @@ class RealtimeHistoryStore:
         return {
             "path": str(target.resolve()),
             "filename": target.name,
-            "rows": len(rows),
-            "columns": ["时间", "音频文字"],
+            "rows": len(entries),
+            "columns": list(EXPORT_COLUMNS),
+            "format": fmt,
         }
