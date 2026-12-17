@@ -192,9 +192,11 @@ class TestRecordingTapAndRuntime(_AsyncCase):
                     mock.patch("engine.realtime.api.runtime.PortAudioInputSource", _FakeMicSource):
                 started = await runtime.start(mode="both", session_id="rec-both")
                 self.assertTrue(started["ok"])
+                self.assertEqual(started["mode"], "both")
                 self.assertEqual(started["active_sources"], 2)
                 await asyncio.sleep(0.15)
-                await runtime.stop()
+                stopped = await runtime.stop()
+                self.assertEqual(stopped.get("mode"), "")
         self.assertIn(Channel.LOOPBACK, seen)
         self.assertIn(Channel.MIC, seen)
 

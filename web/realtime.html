@@ -270,7 +270,7 @@
     <button id="start" type="button" class="primary">开始采集</button>
     <button id="pause" type="button" disabled>暂停</button>
     <button id="stop" type="button" disabled>停止</button>
-    <button id="record" type="button" class="record-btn" title="录音保存为 WAV（16kHz 单声道）；未采集时会同时开始采集">● 录音</button>
+    <button id="record" type="button" class="record-btn" title="录音保存为两个 WAV（系统声音 + 麦克风）；未采集时会自动用双通道开始采集">● 录音</button>
     <button id="clear" type="button" class="ghost">清空上下文</button>
     <button id="exportTranscript" type="button" class="ghost" title="把本次会话的逐字稿与问答保存为 Excel 表格（时间 / 说话人 / 音频文字 / 问题 / 回答）">导出逐字稿</button>
     <select id="knowledge" title="知识库"><option value="engine/knowledge">全部知识库</option></select>
@@ -655,8 +655,8 @@
     button.classList.toggle("recording", state.recording);
     button.textContent = state.recording ? "■ 结束录音" : "● 录音";
     button.title = state.recording
-      ? "结束录音并把 WAV 保存到本机录音目录"
-      : "录音保存为 WAV（16kHz 单声道）；未采集时会同时开始采集";
+      ? "结束录音并把 WAV 保存到本机录音目录（系统声音 + 麦克风）"
+      : "录音保存为两个 WAV（系统声音 + 麦克风）；未采集时会自动用双通道开始采集";
   }
 
   async function openFolder(kind) {
@@ -775,7 +775,23 @@
       return;
     }
     if (!state.capturing) {
+      // 录音要同时留下对方（系统声音）和我（麦克风）的声音，固定用双通道。
+      if ($("#source").value !== "both") {
+        $("#source").value = "both";
+        toast("录音已切换为「系统声音 + 麦克风（完整对话）」");
+      }
       await startCapture({ record: true });
+      return;
+    }
+    const currentMode = (state.status && state.status.mode) || $("#source").value;
+    if (currentMode !== "both") {
+      // 只采了单边时，重启为双通道再开始录音，避免录出来只有一方声音。
+      await stopCapture({ exportTranscript: false, silent: true });
+      $("#source").value = "both";
+      const result = await startCapture({ record: true });
+      if (result && result.ok) {
+        toast("已切换为系统声音 + 麦克风，同时录制双方声音", "ok", { duration: 4000 });
+      }
       return;
     }
     await startRecording();

@@ -85,6 +85,7 @@ class CaptureRuntime:
         self.last_error = ""
         self.session_id = ""
         self.started_at = ""
+        self.mode = ""
 
     def status(self) -> dict[str, object]:
         audio_stats = []
@@ -108,6 +109,7 @@ class CaptureRuntime:
             "error": self.last_error,
             "session_id": self.session_id,
             "capture_started_at": self.started_at,
+            "mode": self.mode,
             "recording": recorder is not None,
             "recordings": recordings,
             "recordings_dir": str(self.recordings_dir),
@@ -202,6 +204,7 @@ class CaptureRuntime:
             raise ValueError("mode 必须是 loopback、mic、mic_question 或 both")
         self.cfg.assert_cloud_allowed()
         self.state = "starting"
+        self.mode = mode
         self.last_error = ""
         self.last_audio_stats = []
         self.last_recordings = []
@@ -324,5 +327,6 @@ class CaptureRuntime:
                 await close()
         if self.state != "error":
             self.state = "stopped"
+        self.mode = ""
         await self.bus.publish("ui", {"type": "status", "payload": self.status()})
         return {"ok": True, **self.status()}

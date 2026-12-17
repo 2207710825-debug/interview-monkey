@@ -175,6 +175,7 @@ class FixtureCaptureRuntime:
         self.last_error = ""
         self.session_id = ""
         self.started_at = ""
+        self.mode = ""
         self._task: asyncio.Task | None = None
 
     def status(self) -> dict[str, Any]:
@@ -186,6 +187,7 @@ class FixtureCaptureRuntime:
             "error": self.last_error,
             "session_id": self.session_id,
             "capture_started_at": self.started_at,
+            "mode": self.mode,
             "recording": False,
             "recordings": [],
             "recordings_dir": "",
@@ -214,6 +216,7 @@ class FixtureCaptureRuntime:
         if self.state == "capturing":
             return {"ok": True, **self.status()}
         self.state = "capturing"
+        self.mode = mode
         self.last_error = ""
         self.session_id = str(session_id or "default")
         self.started_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
@@ -261,6 +264,7 @@ class FixtureCaptureRuntime:
             await asyncio.gather(self._task, return_exceptions=True)
         self._task = None
         self.state = "stopped"
+        self.mode = ""
         await self._publish("status", self.status())
         return {"ok": True, **self.status()}
 
