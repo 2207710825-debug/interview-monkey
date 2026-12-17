@@ -347,7 +347,7 @@
   category: 深度学习模型
 - term: U-Net
   weight: 6
-  aliases: [UNet]
+  aliases: [UNet, U Net, U-net]
   category: 深度学习模型
 - term: DeepLab
   weight: 6
@@ -508,11 +508,12 @@
   weight: 5
   category: 工程术语
 - term: ONNX
-  weight: 6
+  weight: 7
+  aliases: [ON NX]
   category: 工程术语
 - term: TensorRT
-  weight: 6
-  aliases: [Tensor RT]
+  weight: 7
+  aliases: [Tensor RT, Tensor-RT, TensorR T]
   category: 工程术语
 - term: CUDA
   weight: 6
@@ -573,3 +574,295 @@
 - term: 仅本地模式
   weight: 5
   category: 工程术语
+
+- term: RK3588
+  weight: 8
+  aliases: [R K 3588, RK 3588, Rockchip 3588, rockchip3588, 瑞芯微3588]
+  category: 边缘部署
+- term: RK3568
+  weight: 6
+  aliases: [R K 3568, RK 3568]
+  category: 边缘部署
+- term: RKNN
+  weight: 8
+  aliases: [R K N N, rk nn, RockNN]
+  category: 边缘部署
+- term: NPU
+  weight: 6
+  aliases: [N P U]
+  category: 边缘部署
+- term: INT8
+  weight: 7
+  aliases: [Int 8]
+  category: 边缘部署
+- term: FP16
+  weight: 7
+  aliases: [FP 16]
+  category: 边缘部署
+- term: BF16
+  weight: 6
+  aliases: [BF 16]
+  category: 边缘部署
+- term: ONNX Runtime
+  weight: 7
+  aliases: [onnxruntime, ONNX-Runtime]
+  category: 边缘部署
+- term: OpenVINO
+  weight: 6
+  aliases: [Open VINO]
+  category: 边缘部署
+- term: DeepStream
+  weight: 6
+  aliases: [Deep Stream]
+  category: 边缘部署
+- term: Jetson
+  weight: 6
+  aliases: [Jetson Orin, Jetson Nano]
+  category: 边缘部署
+- term: NCNN
+  weight: 6
+  aliases: [N C N N]
+  category: 边缘部署
+- term: ReID
+  weight: 8
+  aliases: [Re ID, re-id, RID]
+  category: 目标检测
+- term: OSNet
+  weight: 7
+  aliases: [OS Net, O S Net, OS-net]
+  category: 目标检测
+- term: OCSORT
+  weight: 6
+  aliases: [OC SORT, OC-Sort]
+  category: 目标检测
+- term: DeepOCSORT
+  weight: 7
+  aliases: [Deep OCSORT, Deep O Sort, Deep-OCSORT]
+  category: 目标检测
+- term: DeepSORT
+  weight: 6
+  aliases: [Deep SORT]
+  category: 目标检测
+- term: ByteTrack
+  weight: 6
+  aliases: [Byte Track]
+  category: 目标检测
+- term: MobileNetV3
+  weight: 7
+  aliases: [Mobile Net V3, MobileNet V3, mobile netv3]
+  category: 深度学习模型
+- term: MobileNetV2
+  weight: 6
+  aliases: [Mobile Net V2, MobileNet V2]
+  category: 深度学习模型
+- term: YOLO
+  weight: 8
+  aliases: [优乐, 优lo, 优o, 优喽, 油乐]
+  category: 目标检测
+- term: YOLOv8s
+  weight: 7
+  aliases: [YOLO V8 S, YOLO V8s, YOLOv8 S]
+  category: 目标检测
+- term: YOLOv5s
+  weight: 6
+  aliases: [YOLO V5 S, YOLO V5s]
+  category: 目标检测
+- term: MoE
+  weight: 7
+  aliases: [M O E]
+  category: 深度学习模型
+- term: BEV
+  weight: 7
+  aliases: [B E V]
+  category: 3D视觉
+- term: VSLAM
+  weight: 7
+  aliases: [V SLAM, V-SLAM]
+  category: 3D视觉
+- term: BEVFormer
+  weight: 6
+  aliases: [BEV Former]
+  category: 3D视觉
+- term: BEVDet
+  weight: 6
+  aliases: [BEV Det]
+  category: 3D视觉
+- term: ORB-SLAM3
+  weight: 6
+  aliases: [ORB SLAM3, ORB-SLAM 3]
+  category: 3D视觉
+- term: VINS-Fusion
+  weight: 6
+  aliases: [VINS Fusion]
+  category: 3D视觉
+- term: LIO-SAM
+  weight: 6
+  aliases: [LIO SAM]
+  category: 3D视觉
+- term: FAST-LIO
+  weight: 6
+  aliases: [FAST LIO]
+  category: 3D视觉
+- term: Open3D
+  weight: 6
+  aliases: [Open 3D]
+  category: 3D视觉
+- term: GTSAM
+  weight: 6
+  aliases: [G T S A M]
+  category: 3D视觉
+- term: ROS2
+  weight: 6
+  aliases: [ROS 2]
+  category: 工程术语
+- term: UART
+  weight: 6
+  aliases: [U ART]
+  category: 工程术语
+- term: RTSP
+  weight: 6
+  aliases: [R T S P]
+  category: 工程术语
+- term: FFmpeg
+  weight: 6
+  aliases: [FF mpeg]
+  category: 工程术语
+- term: GStreamer
+  weight: 6
+  aliases: [G Streamer]
+  category: 工程术语
+- term: WebRTC
+  weight: 6
+  aliases: [Web RTC]
+  category: 工程术语
+- term: LoRA
+  weight: 7
+  aliases: [Lo Ra]
+  category: 大模型
+- term: QLoRA
+  weight: 6
+  aliases: [Q LoRA]
+  category: 大模型
+- term: PEFT
+  weight: 6
+  aliases: [P E F T]
+  category: 大模型
+- term: SFT
+  weight: 6
+  aliases: [S F T]
+  category: 大模型
+- term: DPO
+  weight: 6
+  aliases: [D P O]
+  category: 大模型
+- term: RLHF
+  weight: 6
+  aliases: [R L H F]
+  category: 大模型
+- term: vLLM
+  weight: 7
+  aliases: [V LLM]
+  category: 大模型
+- term: GGUF
+  weight: 6
+  aliases: [G G U F]
+  category: 大模型
+- term: llama.cpp
+  weight: 6
+  aliases: [llama cpp]
+  category: 大模型
+- term: MCP
+  weight: 6
+  aliases: [M C P]
+  category: 大模型
+- term: BM25
+  weight: 6
+  aliases: [B M 25]
+  category: 工程术语
+- term: FAISS
+  weight: 6
+  category: 工程术语
+- term: Rerank
+  weight: 6
+  aliases: [re-rank, reranking]
+  category: 工程术语
+- term: SenseVoice
+  weight: 6
+  aliases: [Sense Voice]
+  category: 语音识别
+- term: FunASR
+  weight: 6
+  aliases: [Fun ASR]
+  category: 语音识别
+- term: Paraformer
+  weight: 6
+  aliases: [Para Former]
+  category: 语音识别
+- term: TTS
+  weight: 6
+  aliases: [T T S]
+  category: 语音识别
+- term: OCR
+  weight: 6
+  aliases: [O C R]
+  category: 工程术语
+- term: RT-DETR
+  weight: 6
+  aliases: [RT DETR, RTDETR]
+  category: 目标检测
+- term: DINOv2
+  weight: 6
+  aliases: [DINO v2]
+  category: 深度学习模型
+- term: GroundingDINO
+  weight: 6
+  aliases: [Grounding DINO]
+  category: 深度学习模型
+- term: Qwen-VL
+  weight: 6
+  aliases: [Qwen VL, QwenVL]
+  category: 大模型
+- term: LLaVA
+  weight: 6
+  aliases: [L L a V A]
+  category: 大模型
+- term: FlashAttention
+  weight: 6
+  aliases: [Flash Attention]
+  category: 大模型
+- term: RoPE
+  weight: 6
+  aliases: [R O P E]
+  category: 大模型
+- term: RMSNorm
+  weight: 6
+  aliases: [RMS Norm]
+  category: 训练优化
+- term: EIoU
+  weight: 6
+  aliases: [E IoU]
+  category: 目标检测
+- term: SIoU
+  weight: 6
+  aliases: [S IoU]
+  category: 目标检测
+- term: DFL
+  weight: 6
+  aliases: [D F L]
+  category: 目标检测
+- term: TensorBoard
+  weight: 6
+  aliases: [Tensor Board]
+  category: 工程术语
+- term: 开集
+  weight: 6
+  aliases: [开级]
+  category: 目标检测
+- term: 闭集
+  weight: 6
+  aliases: [闭级]
+  category: 目标检测
+- term: 开放词汇
+  weight: 6
+  aliases: [开放词维, 开放词表]
+  category: 目标检测

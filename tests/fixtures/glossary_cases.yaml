@@ -509,3 +509,222 @@ cases:
 - term: 仅本地模式
   input: 仅本地模式
   expected: 仅本地模式
+- term: RK3588
+  input: R K 3588
+  expected: RK3588
+- term: RK3568
+  input: R K 3568
+  expected: RK3568
+- term: RKNN
+  input: R K N N
+  expected: RKNN
+- term: NPU
+  input: N P U
+  expected: NPU
+- term: INT8
+  input: Int 8
+  expected: INT8
+- term: FP16
+  input: FP 16
+  expected: FP16
+- term: BF16
+  input: BF 16
+  expected: BF16
+- term: ONNX Runtime
+  input: onnxruntime
+  expected: ONNX Runtime
+- term: OpenVINO
+  input: Open VINO
+  expected: OpenVINO
+- term: DeepStream
+  input: Deep Stream
+  expected: DeepStream
+- term: Jetson
+  input: Jetson Orin
+  expected: Jetson
+- term: NCNN
+  input: N C N N
+  expected: NCNN
+- term: ReID
+  input: Re ID
+  expected: ReID
+- term: OSNet
+  input: OS Net
+  expected: OSNet
+- term: OCSORT
+  input: OC SORT
+  expected: OCSORT
+- term: DeepOCSORT
+  input: Deep OCSORT
+  expected: DeepOCSORT
+- term: DeepSORT
+  input: Deep SORT
+  expected: DeepSORT
+- term: ByteTrack
+  input: Byte Track
+  expected: ByteTrack
+- term: MobileNetV3
+  input: Mobile Net V3
+  expected: MobileNetV3
+- term: MobileNetV2
+  input: Mobile Net V2
+  expected: MobileNetV2
+- term: YOLO
+  input: 优乐
+  expected: YOLO
+- term: YOLOv8s
+  input: YOLO V8 S
+  expected: YOLOv8s
+- term: YOLOv5s
+  input: YOLO V5 S
+  expected: YOLOv5s
+- term: MoE
+  input: M O E
+  expected: MoE
+- term: BEV
+  input: B E V
+  expected: BEV
+- term: VSLAM
+  input: V SLAM
+  expected: VSLAM
+- term: BEVFormer
+  input: BEV Former
+  expected: BEVFormer
+- term: BEVDet
+  input: BEV Det
+  expected: BEVDet
+- term: ORB-SLAM3
+  input: ORB SLAM3
+  expected: ORB-SLAM3
+- term: VINS-Fusion
+  input: VINS Fusion
+  expected: VINS-Fusion
+- term: LIO-SAM
+  input: LIO SAM
+  expected: LIO-SAM
+- term: FAST-LIO
+  input: FAST LIO
+  expected: FAST-LIO
+- term: Open3D
+  input: Open 3D
+  expected: Open3D
+- term: GTSAM
+  input: G T S A M
+  expected: GTSAM
+- term: ROS2
+  input: ROS 2
+  expected: ROS2
+- term: UART
+  input: U ART
+  expected: UART
+- term: RTSP
+  input: R T S P
+  expected: RTSP
+- term: FFmpeg
+  input: FF mpeg
+  expected: FFmpeg
+- term: GStreamer
+  input: G Streamer
+  expected: GStreamer
+- term: WebRTC
+  input: Web RTC
+  expected: WebRTC
+- term: LoRA
+  input: Lo Ra
+  expected: LoRA
+- term: QLoRA
+  input: Q LoRA
+  expected: QLoRA
+- term: PEFT
+  input: P E F T
+  expected: PEFT
+- term: SFT
+  input: S F T
+  expected: SFT
+- term: DPO
+  input: D P O
+  expected: DPO
+- term: RLHF
+  input: R L H F
+  expected: RLHF
+- term: vLLM
+  input: V LLM
+  expected: vLLM
+- term: GGUF
+  input: G G U F
+  expected: GGUF
+- term: llama.cpp
+  input: llama cpp
+  expected: llama.cpp
+- term: MCP
+  input: M C P
+  expected: MCP
+- term: BM25
+  input: B M 25
+  expected: BM25
+- term: FAISS
+  input: FAISS
+  expected: FAISS
+- term: Rerank
+  input: re-rank
+  expected: Rerank
+- term: SenseVoice
+  input: Sense Voice
+  expected: SenseVoice
+- term: FunASR
+  input: Fun ASR
+  expected: FunASR
+- term: Paraformer
+  input: Para Former
+  expected: Paraformer
+- term: TTS
+  input: T T S
+  expected: TTS
+- term: OCR
+  input: O C R
+  expected: OCR
+- term: RT-DETR
+  input: RT DETR
+  expected: RT-DETR
+- term: DINOv2
+  input: DINO v2
+  expected: DINOv2
+- term: GroundingDINO
+  input: Grounding DINO
+  expected: GroundingDINO
+- term: Qwen-VL
+  input: Qwen VL
+  expected: Qwen-VL
+- term: LLaVA
+  input: L L a V A
+  expected: LLaVA
+- term: FlashAttention
+  input: Flash Attention
+  expected: FlashAttention
+- term: RoPE
+  input: R O P E
+  expected: RoPE
+- term: RMSNorm
+  input: RMS Norm
+  expected: RMSNorm
+- term: EIoU
+  input: E IoU
+  expected: EIoU
+- term: SIoU
+  input: S IoU
+  expected: SIoU
+- term: DFL
+  input: D F L
+  expected: DFL
+- term: TensorBoard
+  input: Tensor Board
+  expected: TensorBoard
+- term: 开集
+  input: 开级
+  expected: 开集
+- term: 闭集
+  input: 闭级
+  expected: 闭集
+- term: 开放词汇
+  input: 开放词维
+  expected: 开放词汇

@@ -3,6 +3,19 @@
 > 版本号遵循语义化版本：`主版本.次版本.修订号`（major.minor.patch）
 > 每次发版用 `python release.py --version x.y.z --note "..."` 自动记录，同时快照源码到 `versions/` 目录。
 
+## [1.5.0] - 2026-12-17
+
+### 语音识别优化 —— 中英文混合与技术缩写
+- 第二遍 SenseVoice 固定使用中文语种（默认 `zh`，可用 `MH_SENSEVOICE_LANG` 覆盖）：实测同一批真实录音片段，中英混说时技术缩写保留更完整（例如 auto 会把 ReID 吞成 ID，zh 能保留 ReID/SAM）
+- 技术词库从 170 条扩展到 243 条，重点补充边缘部署 / 检测跟踪 / 3D 视觉 / 大模型高频缩写：RK3588、RK3568、RKNN、NPU、INT8、FP16、BF16、ONNX Runtime、TensorRT、ReID、OSNet、DeepOCSORT、ByteTrack、MobileNetV3、YOLO、YOLOv8s、MoE、BEV、VSLAM、BEVFormer、ORB-SLAM3、LIO-SAM、FAST-LIO、Open3D、ROS2、LoRA、vLLM、GGUF、SenseVoice、BM25、FAISS、RT-DETR、DINOv2、Qwen-VL、RMSNorm、开集、闭集、开放词汇 等
+- 新增常见误识别别名：优乐 / 优lo / 优o → YOLO，RID → ReID，mobile net v3 → MobileNetV3，R K 3588 → RK3588，ON NX → ONNX，Tensor RT → TensorRT，Deep O Sort → DeepOCSORT 等；英文别名增加词边界，避免替换单词内部
+- 数字/缩写归一增强：空格分隔的 `R K 3 5 8 8` → RK3588、`I N T 8` → INT8、`F P 16` → FP16；YOLO 版本号兼容中文与无 v 写法且不再受中文紧邻导致的 `` 失效影响
+- 拉丁术语统一大小写规范（transformer → Transformer、reID → ReID、Vslam → VSLAM、sam → SAM 等）；mAP 特例跳过大小写归一，避免把普通英文 map（feature map）误改
+- 流式解码热词权重 `hotword_boost` 从 1.5 提升到 2.0
+- 两遍融合：默认仍以 SenseVoice 为准；当第一遍流式结果在长度接近的情况下明显保留更多加权技术术语时采用第一遍结果，避免缩写被第二遍改写丢掉
+- 过滤短促英文幻听与纯标点噪声（Yeah. / The. / Okay. / Oh. / H. / 2. / . 等），在进入转写记录与界面之前丢弃；对历史去重样本 522 条可过滤 79 条噪声
+- 词库回归用例同步扩充到 243 条；新增 ITN、混说纠错、噪声过滤、两遍选择等测试
+
 ## [1.4.1] - 2026-12-17
 
 ### 录音与逐字稿改存到程序目录

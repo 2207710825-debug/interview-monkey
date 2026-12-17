@@ -26,13 +26,46 @@ def _comparable(text: str) -> str:
     return _COMPARE_DROP.sub("", text or "").casefold()
 
 
+def score_hotword_hits(text: str, hotwords: Iterable[Hotword]) -> int:
+    """按词库权重累计文本中命中的术语，用来比较两遍识别谁保留了更多技术词。"""
+    folded = (text or "").casefold()
+    score = 0
+    for word in hotwords:
+        term = (word.term or "").strip().casefold()
+        if term and term in folded:
+            score += max(1, int(word.weight))
+    return score
+
+
+def select_two_pass_text(
+    pass1: str,
+    pass2: str,
+    hotwords: Iterable[Hotword],
+) -> tuple[str, str]:
+    """默认使用第二遍 SenseVoice；仅当第一遍明显保留更多技术术语且长度相近时选第一遍。"""
+    words = tuple(hotwords)
+    first = (pass1 or "").strip()
+    second = (pass2 or "").strip()
+    if not first:
+        return second, "sense_voice" if second else ""
+    if not second:
+        return first, "sherpa_transducer"
+    len1, len2 = len(first), len(second)
+    if 0.6 * len2 <= len1 <= 1.6 * len2:
+        score1 = score_hotword_hits(first, words)
+        score2 = score_hotword_hits(second, words)
+        if score1 >= score2 + 2 and score1 >= 7:
+            return first, "sherpa_transducer"
+    return second, "sense_voice"
+
+
 class LocalSherpaASRProvider:
     def __init__(
         self,
         model_dir: str | None = None,
         hotwords: Iterable[Hotword] = (),
         *,
-        hotword_boost: float = 1.5,
+        hotword_boost: float = 1.8,
         two_pass_enabled: bool = False,
         two_pass_engine: str = "sense_voice",
         second_pass_timeout_ms: int = 2500,
@@ -135,9 +168,17 @@ class LocalSherpaASRProvider:
                     raw_decoded = str(decoded or "").strip()
                     decoded = self.corrector.correct(raw_decoded)
                     if decoded:
-                        raw_final = raw_decoded
-                        final_text = decoded
-                        engine_name = "sense_voice"
+                        chosen, chosen_engine = select_two_pass_text(
+                            fallback, decoded, self.hotwords,
+                        )
+                        if chosen_engine == "sherpa_transducer":
+                            raw_final = raw_pass1
+                            final_text = chosen
+                            engine_name = "sherpa_transducer"
+                        else:
+                            raw_final = raw_decoded
+                            final_text = chosen
+                            engine_name = "sense_voice"
                 except asyncio.TimeoutError:
                     pass2_ms = (time.perf_counter() - second_started) * 1000.0
                     log.warning(

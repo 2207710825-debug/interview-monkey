@@ -75,7 +75,7 @@ def _clean(text):
 class SenseVoiceRecognizer:
     """可复用的 SenseVoice 整句识别器；调用方负责提供已经切好的 16k PCM。"""
 
-    def __init__(self, sense_dir=None, num_threads=4):
+    def __init__(self, sense_dir=None, num_threads=4, language=None):
         if sherpa_onnx is None:
             raise RuntimeError("sherpa_onnx 不可用")
         if np is None:
@@ -83,11 +83,15 @@ class SenseVoiceRecognizer:
         sense_dir = _resolve_sense_dir(sense_dir)
         if not models_available(sense_dir=sense_dir):
             raise RuntimeError("SenseVoice 模型文件不完整")
+        # 中文场景固定 zh 比 auto 更稳：中英文混说时英文缩写（ReID、SAM、YOLO）
+        # 不容易被自动语种判定吞掉；其他语种可用 MH_SENSEVOICE_LANG 覆盖。
+        language = language or os.environ.get("MH_SENSEVOICE_LANG", "zh")
+        self.language = language
         self.rec = sherpa_onnx.OfflineRecognizer.from_sense_voice(
             model=_ascii_path(os.path.join(sense_dir, "model.int8.onnx")),
             tokens=_ascii_path(os.path.join(sense_dir, "tokens.txt")),
             use_itn=True,
-            language="auto",
+            language=language,
             num_threads=num_threads,
         )
         self.lock = threading.Lock()

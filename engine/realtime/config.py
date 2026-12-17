@@ -44,7 +44,7 @@ class AsrConfig:
     websocket_url: str = ""
     language: str = "zh-CN"
     hotwords_path: str = "config/glossary.yaml"
-    hotword_boost: float = 1.5
+    hotword_boost: float = 2.0
     two_pass: TwoPassConfig = field(default_factory=TwoPassConfig)
     reconnect_attempts: int = 5
     heartbeat_seconds: float = 15.0

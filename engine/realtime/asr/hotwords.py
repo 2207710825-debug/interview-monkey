@@ -102,16 +102,69 @@ def _edit_distance(a: str, b: str) -> int:
     return previous[-1]
 
 
+def _ascii_word_char(char: str) -> bool:
+    return bool(char) and char.isascii() and char.isalnum()
+
+
+def alias_pattern(alias: str) -> re.Pattern[str]:
+    """编译别名正则：英文/数字边界避免误伤单词内部，多词别名允许空白变化。"""
+    value = str(alias).strip()
+    parts = [re.escape(part) for part in value.split()]
+    body = r"\s+".join(parts) if len(parts) > 1 else re.escape(value)
+    if value and _ascii_word_char(value[0]):
+        body = r"(?<![A-Za-z0-9])" + body
+    if value and _ascii_word_char(value[-1]):
+        body = body + r"(?![A-Za-z0-9])"
+    return re.compile(body, re.IGNORECASE)
+
+
+def canonical_term_pattern(term: str) -> re.Pattern[str] | None:
+    """编译拉丁术语的大小写/空格规范化正则（只处理含英文字母的术语）。"""
+    value = str(term).strip()
+    if not value or not re.search(r"[A-Za-z]", value):
+        return None
+    if re.search(r"[一-鿿]", value):
+        return None
+    # mAP 小写就是普通英文单词 map（feature map），不能大小写不敏感地改成 mAP。
+    if value == "mAP":
+        return None
+    parts = [re.escape(part) for part in value.split()]
+    body = r"\s+".join(parts) if len(parts) > 1 else re.escape(value)
+    if value and _ascii_word_char(value[0]):
+        body = r"(?<![A-Za-z0-9])" + body
+    if value and _ascii_word_char(value[-1]):
+        body = body + r"(?![A-Za-z0-9])"
+    return re.compile(body, re.IGNORECASE)
+
+
 class HotwordCorrector:
     def __init__(self, hotwords: Iterable[Hotword]):
         self.hotwords = tuple(hotwords)
+        aliases: list[tuple[str, str]] = []
+        canonical: list[tuple[re.Pattern[str], str]] = []
+        for hotword in self.hotwords:
+            for alias in hotword.aliases:
+                if alias and alias.casefold() != hotword.term.casefold():
+                    aliases.append((alias, hotword.term))
+            pattern = canonical_term_pattern(hotword.term)
+            if pattern is not None:
+                canonical.append((pattern, hotword.term))
+        # 先替换长 alias，避免“U B”抢先吃掉“U B 八”的前半段。
+        aliases.sort(key=lambda item: len(item[0]), reverse=True)
+        canonical.sort(key=lambda item: len(item[1]), reverse=True)
+        self._alias_patterns = [(alias_pattern(alias), term) for alias, term in aliases]
+        self._canonical_patterns = canonical
 
     def correct(self, text: str) -> str:
         result = text or ""
-        for hotword in self.hotwords:
-            # 先替换长 alias，避免“U B”抢先吃掉“U B 八”的前半段。
-            for alias in sorted(hotword.aliases, key=len, reverse=True):
-                result = re.sub(re.escape(alias), hotword.term, result, flags=re.IGNORECASE)
+        for pattern, term in self._alias_patterns:
+            result = pattern.sub(lambda _match, target=term: target, result)
+        for pattern, term in self._canonical_patterns:
+            def replace(match: re.Match[str], target: str = term) -> str:
+                raw = match.group(0)
+                return raw if raw == target else target
+
+            result = pattern.sub(replace, result)
         # 阶段 5 只执行用户可审计的显式 aliases；拼音模糊替换留给阶段 6 的
         # 带阈值与候选记录流水线，避免大词库下出现“先验框 -> 先锚框”类误伤。
         return result

@@ -23,7 +23,7 @@ asr:
   websocket_url: ""
   language: zh-CN
   hotwords_path: config/glossary.yaml
-  hotword_boost: 1.5
+  hotword_boost: 2.0
   two_pass:
     enabled: true
     engine: sense_voice

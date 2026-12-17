@@ -10,7 +10,7 @@
 
 ## 功能
 
-- **实时语音转写**：WASAPI 系统回环 / 麦克风采集，WebRTC VAD 分段，sherpa-onnx 流式识别 + 第二遍 SenseVoice 校准；支持中英混合技术词热词。
+- **实时语音转写**：WASAPI 系统回环 / 麦克风采集，WebRTC VAD 分段，sherpa-onnx 流式识别 + 第二遍 SenseVoice 校准；243 条中英混合技术词库 + 空格缩写/大小写归一 + 幻听噪声过滤，重点覆盖 ReID、YOLO、OSNet、RKNN、RK3588、TensorRT、ONNX、MoE 等缩写。
 - **实时问答工作台**：问题自动识别、Q&A 时间线、上下文侧栏、来源引用、转写纠错、会话历史、手动提问、停止生成/重新回答；切换模型无需重启。
 - **本地知识库**：个人笔记、牛客题、微信资料、XMind 思维导图、PDF 资料均可导入；BM25 + 向量混合检索，只在本机建立索引。
 - **简历个性化**：个人简历 DOCX 可导入本机知识库，实时回答在项目/技能问题上引用真实经历；电话、邮箱等联系方式不会写入索引或提示词。
@@ -156,7 +156,7 @@ python -m venv .venv
 .venv-pack\Scripts\python.exe -m pytest tests -q
 ```
 
-当前回归结果：**232 passed，177 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
+当前回归结果：**236 passed，256 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
 
 ---
 

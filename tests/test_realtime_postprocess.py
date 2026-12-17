@@ -10,8 +10,10 @@ from engine.realtime.asr.postprocess import (
     TranscriptPostprocessor,
     clean_colloquial,
     fuzzy_hotword_correction,
+    is_noise_transcript,
     normalize_itn,
 )
+from engine.realtime.asr.providers import score_hotword_hits, select_two_pass_text
 from engine.realtime.contracts import Channel, Hotword, Transcript, TranscriptKind
 from engine.realtime.events import AsyncEventBus
 from engine.realtime.llm.service import RealtimeAnswerService
@@ -56,6 +58,56 @@ class TestPurePostprocessing(unittest.TestCase):
         self.assertEqual(normalize_itn("U S B 三点零和 USB 二点零")[0], "USB 3.0和 USB 2.0")
         self.assertEqual(normalize_itn("YOLO v 八")[0], "YOLOv8")
         self.assertEqual(normalize_itn("第十二次训练")[0], "第12次训练")
+
+    def test_itn_collapses_mixed_spaced_abbreviations_and_digits(self):
+        fixed, _ = normalize_itn("跑在 R K 3 5 8 8 上，量化到 I N T 8 和 F P 16")
+        self.assertEqual(fixed, "跑在 RK3588 上，量化到 INT8 和 FP16")
+        # 普通小写英文和纯数字不应被合并。
+        self.assertEqual(normalize_itn("a b 测试")[0], "a b 测试")
+        self.assertEqual(normalize_itn("1 2 3")[0], "1 2 3")
+
+    def test_mixed_zh_en_technical_terms_are_corrected(self):
+        processor = TranscriptPostprocessor(self.hotwords)
+        cases = {
+            "结合RID这个特征去降低ID的切换": "结合ReID这个特征去降低ID的切换",
+            "优乐这边直接拿优lo的输出特征吗": "YOLO这边直接拿YOLO的输出特征吗",
+            "我们是Vslam，用reID和mobile net v3": "我们是VSLAM，用ReID和MobileNetV3",
+            "在 R K 3588 上做 Int 8 量化": "在 RK3588 上做 INT8 量化",
+            "这个MOE结构可以用": "这个MoE结构可以用",
+            "打开O S Net和YOLO v 8": "打开OSNet和YOLOv8",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(processor.process(raw).corrected_text, expected)
+
+    def test_noise_transcripts_are_detected_and_dropped(self):
+        for value in ("Yeah.", "The.", "Okay.", "H.", "2.", ".", "Oh.", "You look."):
+            self.assertTrue(is_noise_transcript(value), value)
+        for value in ("好的", "嗯", "对", "使用ReID", "YOLO v8", "SAM 是开集的"):
+            self.assertFalse(is_noise_transcript(value), value)
+
+    def test_two_pass_selection_prefers_sense_voice_unless_first_pass_has_more_terms(self):
+        words = [
+            Hotword("RK3588", 8),
+            Hotword("TensorRT", 8),
+            Hotword("ReID", 8),
+        ]
+        chosen, engine = select_two_pass_text(
+            "这个模型部署在 RK3588 上用 TensorRT 做推理",
+            "这个模型部署在阿凯三五八八上用腾森rt做推理",
+            words,
+        )
+        self.assertEqual(engine, "sherpa_transducer")
+        self.assertIn("RK3588", chosen)
+        # 术语差不多时默认第二遍 SenseVoice。
+        chosen, engine = select_two_pass_text(
+            "这个模型部署在 RK3588 上",
+            "这个模型部署在 RK3588 上，使用 ReID 和 TensorRT",
+            words,
+        )
+        self.assertEqual(engine, "sense_voice")
+        self.assertIn("ReID", chosen)
+        self.assertGreater(score_hotword_hits("ReID 和 RK3588", words), 0)
 
     def test_explicit_alias_and_fuzzy_correction_report_changes(self):
         processor = TranscriptPostprocessor(self.hotwords, fuzzy_threshold=0.86)
