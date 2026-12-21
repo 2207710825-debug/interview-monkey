@@ -59,6 +59,30 @@ class PromptContextManager:
             blocks.append(f"[来源: {chunk.id}] {chunk.source}{section}\n{chunk.text}")
         return "【参考资料】\n" + "\n\n".join(blocks)
 
+    @staticmethod
+    def _focus_knowledge(entries: Sequence[Mapping[str, object]]) -> str:
+        blocks = []
+        for entry in entries:
+            title = str(entry.get("title") or "").strip()
+            focus = str(entry.get("focus") or "").strip()
+            content = str(entry.get("content") or "").strip()
+            if not (title or focus or content):
+                continue
+            lines = []
+            if title:
+                lines.append(f"主题：{title}")
+            if focus:
+                lines.append(f"侧重点：{focus}")
+            if content:
+                lines.append(f"内容：{content[:1600]}")
+            blocks.append("- " + "\n  ".join(lines))
+        if not blocks:
+            return ""
+        return (
+            "【我的知识库 · 用户侧重点（命中时优先围绕这些内容与侧重点展开，补充细节、方案和例子；"
+            "与当前问题无关时不要生搬硬套）】\n" + "\n".join(blocks)
+        )
+
     def build(
         self,
         query: str,
@@ -66,11 +90,13 @@ class PromptContextManager:
         budget_tokens: int = 6000,
         *,
         glossary_candidates: Sequence[Mapping[str, object]] = (),
+        focus_entries: Sequence[Mapping[str, object]] = (),
     ) -> list[Mapping[str, str]]:
         if approximate_tokens(self.system_prompt) >= budget_tokens:
             raise ValueError("token 预算小于固定系统提示词，不能裁剪系统指令")
 
         chunks = list(retrieved)
+        focus_items = [dict(entry) for entry in (focus_entries or [])]
         self.conversation.compact(keep_recent=6)
         recent = self.conversation.recent(6)
         summary = self.conversation.summary
@@ -86,6 +112,9 @@ class PromptContextManager:
                     "【候选人简历背景（仅用于个性化举例；问题与经历无关时不要提，"
                     "不要编造简历外经历，不要输出联系方式）】\n" + self.personal_profile
                 )
+            focus_section = self._focus_knowledge(focus_items)
+            if focus_section:
+                dynamic.append(focus_section)
             dynamic.append(self._references(chunks))
             if summary:
                 dynamic.append("【近期对话摘要】\n" + summary)
@@ -119,6 +148,9 @@ class PromptContextManager:
             messages = compose()
         while chunks and sum(approximate_tokens(message["content"]) for message in messages) > budget_tokens:
             chunks.pop()  # 最后才裁剪最低相关检索片段
+            messages = compose()
+        while focus_items and sum(approximate_tokens(message["content"]) for message in messages) > budget_tokens:
+            focus_items.pop()
             messages = compose()
         if sum(approximate_tokens(message["content"]) for message in messages) > budget_tokens:
             raise ValueError("当前问题与固定系统提示超过 token 预算")

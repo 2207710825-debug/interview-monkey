@@ -33,6 +33,7 @@ class RealtimeAnswerService:
         hotwords: Iterable[Hotword] = (),
         generic_product_skip_score: float = 0.75,
         personal_profile: str = "",
+        focus_kb=None,
     ):
         self.retriever = retriever
         self.llm_provider = llm_provider
@@ -45,6 +46,7 @@ class RealtimeAnswerService:
         self.hotwords = tuple(hotwords)
         self.generic_product_skip_score = generic_product_skip_score
         self.personal_profile = str(personal_profile or "").strip()
+        self.focus_kb = focus_kb
         self._contexts: dict[str, ConversationContext] = {}
         self._cancels: dict[str, asyncio.Event] = {}
 
@@ -188,6 +190,17 @@ class RealtimeAnswerService:
             chunks, retrieval_meta = await retrieval_task
             tracker.mark("rag_end")
             final_question = str(llm_correction["corrected"]) if llm_correction else question
+            focus_entries: list[dict] = []
+            if self.focus_kb is not None:
+                try:
+                    recent_text = " ".join(
+                        str(item.text or "") for item in context.recent(4)[-3:]
+                    )
+                    focus_entries = self.focus_kb.match(
+                        final_question, recent_text, limit=3,
+                    )
+                except Exception:
+                    focus_entries = []
             prompt = PromptContextManager(
                 self.system_prompt_path, context, personal_profile=self.personal_profile,
             )
@@ -196,30 +209,46 @@ class RealtimeAnswerService:
                 chunks,
                 self.token_budget,
                 glossary_candidates=candidates,
+                focus_entries=focus_entries,
             )
             context.append(Transcript(
                 TranscriptKind.FINAL, final_question, Channel.LOOPBACK, now_ms, now_ms, "question",
                 trace_id=tracker.trace_id,
             ))
+            source_items = [
+                {
+                    "chunk_id": chunk.id,
+                    "source": chunk.source,
+                    "section": chunk.section,
+                    "score": chunk.score,
+                    # 前端“上下文模式”要能直接查阅命中片段，而不只是看 chunk_id。
+                    "text": (chunk.text or "")[:400],
+                }
+                for chunk in chunks
+            ]
+            source_items.extend(
+                {
+                    "chunk_id": f"focus-{entry.get('id', '')}",
+                    "source": "我的知识库",
+                    "section": entry.get("title", ""),
+                    "score": 1.0,
+                    "text": (
+                        (f"侧重点：{entry.get('focus')}\n" if entry.get("focus") else "")
+                        + str(entry.get("content") or "")
+                    )[:400],
+                }
+                for entry in focus_entries
+            )
             yield StreamEvent("meta", tracker.trace_id, {
                 "trace_id": tracker.trace_id,
                 "question": final_question,
                 "raw_question": raw_question or question,
                 "llm_correction": llm_correction,
-                "sources": [
-                    {
-                        "chunk_id": chunk.id,
-                        "source": chunk.source,
-                        "section": chunk.section,
-                        "score": chunk.score,
-                        # 前端“上下文模式”要能直接查阅命中片段，而不只是看 chunk_id。
-                        "text": (chunk.text or "")[:400],
-                    }
-                    for chunk in chunks
-                ],
+                "sources": source_items,
+                "focus_knowledge": [entry.get("title", "") for entry in focus_entries],
                 "retrieval_queries": retrieval_meta["queries"],
                 "product_filter_applied": retrieval_meta["product_filtered"],
-                "low_confidence": not chunks,
+                "low_confidence": not chunks and not focus_entries,
                 "rag_ms": tracker.elapsed_ms("rag_start", "rag_end"),
             })
 

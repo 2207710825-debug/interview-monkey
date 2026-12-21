@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from ..config import load_config
 from ..contracts import Chunk
+from ..focus_kb import FocusKnowledgeStore
 from ..history import RealtimeHistoryStore, default_export_dir, valid_session_id
 from ..asr.glossary import append_alias, record_correction, suggest_alias
 from ..asr.hotwords import load_hotwords
@@ -67,6 +68,18 @@ class FolderRequest(BaseModel):
 
 class KnowledgeRequest(BaseModel):
     path: str = Field(min_length=1, max_length=500)
+
+
+class FocusEntryRequest(BaseModel):
+    title: str = Field(default="", max_length=120)
+    focus: str = Field(default="", max_length=400)
+    content: str = Field(min_length=1, max_length=20000)
+
+
+class FocusImportRequest(BaseModel):
+    filename: str = Field(default="", max_length=200)
+    focus: str = Field(default="", max_length=400)
+    content: str = Field(min_length=1, max_length=200000)
 
 
 class TranscriptCorrectionRequest(BaseModel):
@@ -457,6 +470,7 @@ def build_default_service(
     config_path: str | Path | None = None,
     *,
     use_app_config: bool = True,
+    focus_kb=None,
 ) -> RealtimeAnswerService:
     cfg_path = Path(config_path or PROJECT_ROOT / "config" / "config.yaml")
     cfg = load_config(cfg_path)
@@ -503,6 +517,7 @@ def build_default_service(
         hotwords=hotwords,
         generic_product_skip_score=cfg.rag.generic_product_skip_score,
         personal_profile=resume_profile,
+        focus_kb=focus_kb,
     )
     service.app_llm = _llm_metadata(cfg, app_llm)
     service.notes_chunks = len(notes_chunks or [])
@@ -522,11 +537,13 @@ def create_app(
     mock_settings: MockSettings | None = None,
     use_app_config: bool = True,
     history_store: RealtimeHistoryStore | None = None,
+    focus_kb: FocusKnowledgeStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="面试猴实时语音问答核心", version="2.0.0")
     cfg = load_config(PROJECT_ROOT / "config" / "config.yaml")
     app.state.mock_mode = mock
     app.state.history_store = history_store
+    app.state.focus_kb = focus_kb or FocusKnowledgeStore()
     app.state.event_loop = None
     app.state.llm_config_manager = None
     if mock:
@@ -542,7 +559,10 @@ def create_app(
         owns_service = service is None and runtime is None and use_app_config
         app.state.answer_service = service or build_default_service(
             use_app_config=use_app_config,
+            focus_kb=app.state.focus_kb,
         )
+        if hasattr(app.state.answer_service, "focus_kb"):
+            app.state.answer_service.focus_kb = app.state.focus_kb
         app.state.qa_logger = QALogWriter(record_audio=cfg.observability.record_audio_for_replay)
         app.state.history_store = history_store or RealtimeHistoryStore()
         app.state.capture_runtime = runtime or CaptureRuntime(
@@ -619,6 +639,9 @@ def create_app(
             "notes_mode": notes_count > 0,
             "notes_chunks": notes_count,
             "resume_profile": bool(getattr(app.state.answer_service, "personal_profile", "")),
+            "focus_kb_entries": (
+                app.state.focus_kb.count() if getattr(app.state, "focus_kb", None) else 0
+            ),
             "asr_terms": int(getattr(app.state.answer_service, "asr_terms", 0) or 0),
             "latency_histograms": LATENCY_METRICS.snapshot(),
             **app.state.capture_runtime.status(),
@@ -857,6 +880,60 @@ def create_app(
             "category": selected_category,
             "chunks": len(chunks),
         }
+
+    # ---------- 我的知识库（实时回答侧重点） ----------
+    @app.get("/api/focus-kb")
+    async def focus_kb_list():
+        entries = await asyncio.to_thread(app.state.focus_kb.list_entries)
+        return {"ok": True, "entries": entries, "count": len(entries)}
+
+    @app.post("/api/focus-kb")
+    async def focus_kb_add(body: FocusEntryRequest):
+        try:
+            entry = await asyncio.to_thread(
+                app.state.focus_kb.add_entry,
+                title=body.title, focus=body.focus, content=body.content,
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True, "entry": entry, "count": app.state.focus_kb.count()}
+
+    @app.post("/api/focus-kb/import")
+    async def focus_kb_import(body: FocusImportRequest):
+        try:
+            added = await asyncio.to_thread(
+                app.state.focus_kb.import_content,
+                body.filename, body.content, body.focus,
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {
+            "ok": True,
+            "added": len(added),
+            "entries": added,
+            "count": app.state.focus_kb.count(),
+        }
+
+    @app.put("/api/focus-kb/{entry_id}")
+    async def focus_kb_update(entry_id: str, body: FocusEntryRequest):
+        try:
+            entry = await asyncio.to_thread(
+                app.state.focus_kb.update_entry,
+                entry_id, title=body.title, focus=body.focus, content=body.content,
+            )
+        except KeyError as exc:
+            raise HTTPException(404, "知识点不存在") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True, "entry": entry, "count": app.state.focus_kb.count()}
+
+    @app.delete("/api/focus-kb/{entry_id}")
+    async def focus_kb_delete(entry_id: str):
+        try:
+            await asyncio.to_thread(app.state.focus_kb.delete_entry, entry_id)
+        except KeyError as exc:
+            raise HTTPException(404, "知识点不存在") from exc
+        return {"ok": True, "count": app.state.focus_kb.count()}
 
     @app.post("/api/answer/stream")
     async def answer_stream(body: AnswerRequest, request: Request):

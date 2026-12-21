@@ -13,6 +13,7 @@
 - **实时语音转写**：WASAPI 系统回环 / 麦克风采集，WebRTC VAD 分段，sherpa-onnx 流式识别 + 第二遍 SenseVoice 校准；243 条中英混合技术词库 + 空格缩写/大小写归一 + 幻听噪声过滤，重点覆盖 ReID、YOLO、OSNet、RKNN、RK3588、TensorRT、ONNX、MoE 等缩写。
 - **实时问答工作台**：问题自动识别、Q&A 时间线、上下文侧栏、来源引用、转写纠错、会话历史、手动提问、停止生成/重新回答；切换模型无需重启。
 - **本地知识库**：个人笔记、牛客题、微信资料、XMind 思维导图、PDF 资料均可导入；BM25 + 向量混合检索，只在本机建立索引。
+- **实时页「我的知识库」**：实时界面底栏「📚 我的知识库」可新建/编辑/删除知识点并填写侧重点/关键词，支持导入 TXT/MD 或批量粘贴（按 `#` 标题或空行自动拆成多条）；回答命中时模型优先围绕这些侧重点展开，不相关的问题不会硬套；数据保存在本机。
 - **简历个性化**：个人简历 DOCX 可导入本机知识库，实时回答在项目/技能问题上引用真实经历；电话、邮箱等联系方式不会写入索引或提示词。
 - **本机录音与逐字稿**：实时页可一键录音，固定录制双通道并分别保存 `系统声音.wav` 和 `麦克风.wav`（16 kHz 单声道，即对方和本机声音）；默认同时采集系统声音与麦克风，逐字稿包含双方声音，停止采集时自动导出为 Excel `.xlsx`（时间 / 说话人 / 音频文字 / 问题 / 回答）。
 - **练习题库**：内置题库 + 本地导入题库；支持语音或文本作答、评分、参考答案、练习记录。
@@ -40,7 +41,7 @@ E:\面试猴\面试猴-app\          # 程序所在目录（打包运行时为 e
 
 %APPDATA%\InterviewMonkey\
 ├─ config.json           # 模型/检索设置（API Key 只存本机）
-├─ knowledge\            # notes.jsonl、nowcoder.jsonl、wechat_notes.jsonl、study_notes.jsonl、resume.jsonl…
+├─ knowledge\            # notes.jsonl、nowcoder.jsonl、wechat_notes.jsonl、study_notes.jsonl、resume.jsonl、focus_kb.json（实时页「我的知识库」）…
 ├─ qa.jsonl              # 实时问答历史
 ├─ transcripts.jsonl     # 转写历史
 └─ app.log               # 诊断日志
@@ -156,7 +157,7 @@ python -m venv .venv
 .venv-pack\Scripts\python.exe -m pytest tests -q
 ```
 
-当前回归结果：**236 passed，256 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
+当前回归结果：**245 passed，256 subtests passed**。覆盖实时历史/SSE API、知识库加载、题库合并、术语抽取、检索、导入解析、模型配置热切换和窗口控制。
 
 ---
 
