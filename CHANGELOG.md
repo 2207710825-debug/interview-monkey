@@ -7,12 +7,13 @@
 
 ### 新增 —— 实时页「我的知识库」
 - 实时回答界面底栏新增「📚 我的知识库」按钮与弹窗：左侧知识点列表，右侧标题 / 侧重点关键词 / 内容编辑器，支持新建、修改、删除，保存立即生效
-- 支持导入 TXT/MD 文件或批量粘贴：按 Markdown `#` 标题或空行自动拆成多条知识点；导入后可在列表逐条点开补充侧重点
+- 支持导入 PDF / DOCX / TXT / MD 文件或批量粘贴：PDF 用 pypdf 提取文字并做 NFKC 与 CJK 部首归一；按章节标题（一、/📌/▌/含 ｜ 的项目行）、Markdown `#` 标题或空行自动拆成多条知识点；导入后可在列表逐条点开补充侧重点
+- 资料导入时自动去除电话、邮箱、年龄、籍贯、政治面貌、出生年月、姓名等联系方式行/片段（保留求职意向等其余内容）；超长文档自动按 1.2 万字分卷，单条上限 2 万字
 - 新增本地持久化 `engine/realtime/focus_kb.py`：知识点保存在 `%APPDATA%\InterviewMonkey\knowledgeocus_kb.json`（原子写入，最多 500 条），支持 `MH_FOCUS_KB_PATH` 覆盖，不写入仓库或 exe
 - 回答围绕侧重点展开：每次回答按当前问题 + 最近上下文匹配知识点（标题/侧重点加权），命中后以优先级最高的【我的知识库 · 用户侧重点】段落注入提示词，要求模型围绕用户填写的侧重点补充细节、方案和例子；无关问题不会硬套
 - 回答来源面板会显示命中的「我的知识库」条目（含侧重点和内容摘录）；`low_confidence` 判定把命中知识库视为有效依据
-- 新增接口：`GET/POST /api/focus-kb`、`PUT/DELETE /api/focus-kb/{entry_id}`、`POST /api/focus-kb/import`；`/api/status` 增加 `focus_kb_entries`
-- 新增 `tests/test_realtime_focus_kb.py`：本地持久化 CRUD、TXT/MD 拆分导入、问题与上下文匹配、提示词注入与来源展示、无关问题不注入、接口与状态计数
+- 新增接口：`GET/POST /api/focus-kb`、`PUT/DELETE /api/focus-kb/{entry_id}`、`POST /api/focus-kb/import`、`POST /api/focus-kb/import-file`（base64 上传 PDF/DOCX/TXT/MD）；`/api/status` 增加 `focus_kb_entries`
+- 新增 `tests/test_realtime_focus_kb.py`：本地持久化 CRUD、TXT/MD/PDF/DOCX 导入与章节拆分、联系方式清洗、问题与上下文匹配、提示词注入与来源展示、无关问题不注入、接口与状态计数
 
 ## [1.5.0] - 2026-12-17
 

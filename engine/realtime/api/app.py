@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import logging
 import os
@@ -80,6 +82,12 @@ class FocusImportRequest(BaseModel):
     filename: str = Field(default="", max_length=200)
     focus: str = Field(default="", max_length=400)
     content: str = Field(min_length=1, max_length=200000)
+
+
+class FocusFileImportRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=200)
+    focus: str = Field(default="", max_length=400)
+    data_base64: str = Field(min_length=1, max_length=40000000)
 
 
 class TranscriptCorrectionRequest(BaseModel):
@@ -904,6 +912,29 @@ def create_app(
             added = await asyncio.to_thread(
                 app.state.focus_kb.import_content,
                 body.filename, body.content, body.focus,
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {
+            "ok": True,
+            "added": len(added),
+            "entries": added,
+            "count": app.state.focus_kb.count(),
+        }
+
+    @app.post("/api/focus-kb/import-file")
+    async def focus_kb_import_file(body: FocusFileImportRequest):
+        raw = body.data_base64.strip()
+        if "," in raw and raw.lower().startswith("data:"):
+            raw = raw.split(",", 1)[1]
+        try:
+            data = base64.b64decode(raw)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(400, "文件内容编码不合法") from exc
+        try:
+            added = await asyncio.to_thread(
+                app.state.focus_kb.import_file,
+                body.filename, data, body.focus,
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc

@@ -369,7 +369,7 @@
     <div class="kb-head">
       <div>
         <b id="kbModalTitle">📚 我的知识库</b>
-        <span class="kb-sub">导入知识点后，实时回答命中相关内容时会优先围绕你写的侧重点展开</span>
+        <span class="kb-sub">导入知识点后，实时回答命中相关内容时会优先围绕你写的侧重点展开；支持 PDF / DOCX / TXT / MD，导入时自动去除电话、邮箱等联系方式</span>
       </div>
       <button id="kbClose" type="button" class="icon" title="关闭">✕</button>
     </div>
@@ -377,8 +377,8 @@
       <div class="kb-list-wrap">
         <div class="kb-tools">
           <button id="kbNew" type="button" class="small primary">＋ 新建知识点</button>
-          <label class="small kb-import-btn" title="导入 TXT / Markdown 文件；可按 # 标题或空行拆成多条知识点">导入 TXT/MD
-            <input id="kbFile" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden>
+          <label class="small kb-import-btn" title="导入 PDF / DOCX / TXT / Markdown 文件；自动去除电话、邮箱等联系方式，并按章节或空行拆成多条知识点">导入文件 PDF/TXT/MD
+            <input id="kbFile" type="file" accept=".txt,.md,.markdown,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
           </label>
           <button id="kbPasteToggle" type="button" class="small ghost">批量粘贴</button>
         </div>
@@ -2548,6 +2548,16 @@
     }
   }
 
+  function applyFocusImportResult(result) {
+    setKbCount(result.count);
+    loadFocusKb().then(() => {
+      if (Array.isArray(result.entries) && result.entries.length) {
+        selectKbEntry(result.entries[result.entries.length - 1].id);
+      }
+    });
+    toast("已导入 " + (result.added || 0) + " 条知识点，可逐条点开补充侧重点", "ok", { duration: 5000 });
+  }
+
   async function importFocusKb(filename, content) {
     if (!content || !content.trim()) {
       toast("导入内容为空", "error");
@@ -2557,12 +2567,18 @@
       const result = await kbRequest("POST", "/api/focus-kb/import", {
         filename: filename || "导入知识点", focus: "", content,
       });
-      setKbCount(result.count);
-      await loadFocusKb();
-      toast("已导入 " + (result.added || 0) + " 条知识点，可逐条点开补充侧重点", "ok", { duration: 5000 });
-      if (Array.isArray(result.entries) && result.entries.length) {
-        selectKbEntry(result.entries[0].id);
-      }
+      applyFocusImportResult(result);
+    } catch (error) {
+      toast("导入失败：" + error.message, "error");
+    }
+  }
+
+  async function importFocusKbFile(filename, dataBase64) {
+    try {
+      const result = await kbRequest("POST", "/api/focus-kb/import-file", {
+        filename: filename || "导入资料", focus: "", data_base64: dataBase64,
+      });
+      applyFocusImportResult(result);
     } catch (error) {
       toast("导入失败：" + error.message, "error");
     }
@@ -2599,8 +2615,23 @@
       const file = event.target.files && event.target.files[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        await importFocusKb(file.name, text);
+        const lower = (file.name || "").toLowerCase();
+        if (lower.endsWith(".pdf") || lower.endsWith(".docx")) {
+          if (file.size > 20 * 1024 * 1024) {
+            toast("文件过大（最多 20 MB）", "error");
+            return;
+          }
+          const buffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          }
+          await importFocusKbFile(file.name, btoa(binary));
+        } else {
+          const text = await file.text();
+          await importFocusKb(file.name, text);
+        }
       } catch (error) {
         toast("读取文件失败：" + error.message, "error");
       } finally {

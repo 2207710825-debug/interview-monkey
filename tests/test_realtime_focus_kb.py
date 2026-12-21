@@ -1,19 +1,68 @@
 # -*- coding: utf-8 -*-
 """实时回答「我的知识库」存储、导入、匹配与提示词注入测试。"""
+import base64
+import io
 import json
 import os
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path
 
 import httpx
 
 from engine.realtime.api.app import create_app
-from engine.realtime.focus_kb import FocusKnowledgeStore, split_import_text
+from engine.realtime.focus_kb import (
+    FocusKnowledgeStore,
+    extract_document_text,
+    split_document_text,
+    split_import_text,
+    strip_contact_info,
+)
 from engine.realtime.llm.service import RealtimeAnswerService
 from engine.realtime.rag.context import ConversationContext, PromptContextManager
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _tiny_pdf(text="Hello PDF Import"):
+    nl = chr(10)
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(stream)).encode() + b" >>" + nl.encode() + b"stream" + nl.encode() + stream + nl.encode() + b"endstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(("%PDF-1.4" + nl).encode())
+    offsets = [0]
+    for index, obj in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += (f"{index} 0 obj" + nl).encode() + obj + (nl + "endobj" + nl).encode()
+    xref = len(out)
+    out += ("xref" + nl + f"0 {len(objects) + 1}" + nl).encode()
+    out += ("0000000000 65535 f " + nl).encode()
+    for offset in offsets[1:]:
+        out += (f"{offset:010d} 00000 n " + nl).encode()
+    out += ("trailer" + nl + f"<< /Size {len(objects) + 1} /Root 1 0 R >>" + nl + "startxref" + nl + str(xref) + nl + "%%EOF" + nl).encode()
+    return bytes(out)
+
+
+def _tiny_docx(paragraphs):
+    body = "".join(
+        "<w:p><w:r><w:t>" + line.replace("&", "&amp;").replace("<", "&lt;") + "</w:t></w:r></w:p>"
+        for line in paragraphs
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>" + body + "</w:body></w:document>"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("word/document.xml", xml)
+    return buffer.getvalue()
 
 
 class TestFocusKnowledgeStore(unittest.TestCase):
@@ -115,6 +164,85 @@ class TestFocusKnowledgeStore(unittest.TestCase):
         contextual = self.store.match("这个方案效果怎么样", "刚才说到 RK3588 部署 INT8 量化和 RKNN")
         self.assertTrue(contextual)
         self.assertEqual(contextual[0]["title"], "RK3588 部署")
+
+
+class TestDocumentImport(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = FocusKnowledgeStore(Path(self.tmp.name) / "focus_kb.json")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_strip_contact_info_keeps_other_content(self):
+        lines = [
+            "姓 名：张三  出 生 年 月：1999.10.15",
+            "籍 贯：甘肃临夏  年 龄：27 岁",
+            "电 话：13800138000  政治面貌：共青团员",
+            "邮 箱：test@example.com  求职意向：深度学习算法工程师",
+            "▌ 项目经历",
+            "负责 YOLOv8 检测与 RKNN 部署。",
+        ]
+        cleaned = strip_contact_info(chr(10).join(lines))
+        for sensitive in ("张三", "13800138000", "test@example.com", "1999.10.15", "27", "甘肃临夏", "共青团员"):
+            self.assertNotIn(sensitive, cleaned)
+        self.assertIn("求职意向：深度学习算法工程师", cleaned)
+        self.assertIn("负责 YOLOv8 检测与 RKNN 部署", cleaned)
+
+    def test_extract_pdf_docx_and_txt(self):
+        self.assertIn("Hello PDF Import", extract_document_text("a.pdf", _tiny_pdf()))
+        docx = _tiny_docx(["▌ 专业技能", "熟悉 YOLOv8 与 RKNN INT8 量化。"])
+        self.assertIn("熟悉 YOLOv8 与 RKNN INT8 量化", extract_document_text("a.docx", docx))
+        self.assertEqual(extract_document_text("a.txt", "你好，世界".encode("utf-8")), "你好,世界")
+        with self.assertRaises(ValueError):
+            extract_document_text("a.exe", b"bin")
+        with self.assertRaises(ValueError):
+            extract_document_text("a.pdf", b"not a pdf")
+
+    def test_split_document_text_uses_numbered_and_project_headings(self):
+        text = chr(10).join([
+            "开头说明",
+            "一、自我介绍",
+            "姓名电话已删除的自我介绍正文。",
+            "📌 项目1：扫地机器人多任务视觉感知系统",
+            "为什么选 YOLOv8s：面向 RK3566 端侧算力。",
+            "扫地机器人项目 ｜ 算法负责人",
+            "负责检测、分割和 RKNN 部署。",
+            "二、通用技术",
+            "CIoU 与 SIoU 的区别。",
+        ])
+        sections = split_document_text("辅导.pdf", text)
+        titles = [title for title, _body in sections]
+        self.assertEqual(len(sections), 5)
+        self.assertEqual(titles[1], "一、自我介绍")
+        self.assertIn("项目1", titles[2])
+        self.assertIn("算法负责人", titles[3])
+        self.assertEqual(titles[4], "二、通用技术")
+
+    def test_import_file_pdf_docx_txt_strips_contacts_and_persists(self):
+        pdf_entry = self.store.import_file("notes.pdf", _tiny_pdf())
+        self.assertEqual(len(pdf_entry), 1)
+        self.assertIn("Hello PDF Import", pdf_entry[0]["content"])
+        self.assertEqual(pdf_entry[0]["title"], "notes")
+
+        docx_bytes = _tiny_docx([
+            "▌ 教育背景", "电话：13800138000 邮箱：a@b.com", "硕士 机械工程",
+            "▌ 技能", "熟悉 TensorRT 与 ONNX Runtime。",
+        ])
+        added = self.store.import_file("简历.docx", docx_bytes)
+        self.assertEqual(len(added), 2)
+        all_text = chr(10).join(item["content"] for item in added)
+        self.assertNotIn("13800138000", all_text)
+        self.assertNotIn("a@b.com", all_text)
+        self.assertIn("TensorRT", all_text)
+
+        txt = chr(10).join([
+            "姓名：李四", "电话：13900139000", "第一段知识要点。", "", "第二段知识要点。",
+        ])
+        added_txt = self.store.import_file("知识点.txt", txt.encode("utf-8"))
+        self.assertEqual(len(added_txt), 2)
+        self.assertNotIn("13900139000", chr(10).join(item["content"] for item in added_txt))
+        self.assertEqual(self.store.count(), 5)
 
 
 class _EmptyRetriever:
@@ -240,6 +368,34 @@ class TestFocusKnowledgeApi(unittest.IsolatedAsyncioTestCase):
             listed = await client.get("/api/focus-kb")
             titles = {item["title"] for item in listed.json()["entries"]}
             self.assertEqual(titles, {"模型选型", "项目周期"})
+
+
+    async def test_import_file_endpoint_supports_base64_upload(self):
+        app = create_app(mock=True, focus_kb=self.store)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            content = chr(10).join([
+                "# 项目一", "负责 RKNN 部署。", "", "# 项目二", "负责线结构光测量。",
+            ])
+            payload = base64.b64encode(content.encode("utf-8")).decode("ascii")
+            imported = await client.post("/api/focus-kb/import-file", json={
+                "filename": "资料.md", "focus": "", "data_base64": payload,
+            })
+            self.assertEqual(imported.status_code, 200)
+            body = imported.json()
+            self.assertEqual(body["added"], 2)
+            self.assertEqual(body["count"], 2)
+            titles = {item["title"] for item in body["entries"]}
+            self.assertEqual(titles, {"项目一", "项目二"})
+
+            bad = await client.post("/api/focus-kb/import-file", json={
+                "filename": "a.pdf", "focus": "", "data_base64": "not-valid-base64***",
+            })
+            self.assertIn(bad.status_code, (400, 422))
+            bad_type = await client.post("/api/focus-kb/import-file", json={
+                "filename": "a.exe", "focus": "", "data_base64": payload,
+            })
+            self.assertEqual(bad_type.status_code, 400)
 
 
 if __name__ == "__main__":

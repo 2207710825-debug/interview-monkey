@@ -7,14 +7,18 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import threading
+import unicodedata
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree as ET
 
 MAX_ENTRIES = 500
 MAX_TITLE = 120
@@ -25,6 +29,16 @@ MAX_IMPORT_TEXT = 200000
 _LATIN_TOKEN = re.compile(r"[a-z0-9][a-z0-9+.#/_-]*")
 _CJK_RUN = re.compile(r"[一-鿿]+")
 _HEADING = re.compile(r"^\s{0,3}#{1,4}\s+\S")
+_DOC_HEADING = re.compile(
+    r"^(?:[一二三四五六七八九十]+[、.．]|📌|▌|[（(][一二三四五六七八九十]+[）)])|"
+    r"^.{2,60}[｜|].{2,40}$"
+)
+_CONTACT_LINE = re.compile(
+    r"1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.\w+|"
+    r"(?:姓\s*名|出\s*生\s*年\s*月|籍\s*贯|年\s*龄|性\s*别|电\s*话|邮\s*箱|"
+    r"政\s*治\s*面\s*貌)\s*[:：]\s*[^\s]+(?:\s*岁)?",
+    re.IGNORECASE,
+)
 
 _STOP_TOKENS = {
     "怎么", "什么", "如何", "可以", "这个", "那个", "我们", "你们", "一下",
@@ -102,6 +116,141 @@ def split_import_text(filename: str, text: str) -> list[tuple[str, str]]:
             continue
         cleaned.append(((title or stem).strip()[:MAX_TITLE], body[:MAX_CONTENT]))
     return cleaned
+
+
+def strip_contact_info(text: str) -> str:
+    """导入资料时去掉电话、邮箱、年龄、籍贯、政治面貌等联系方式行/片段。"""
+    lines: list[str] = []
+    for line in str(text or "").splitlines():
+        cleaned = _CONTACT_LINE.sub(" ", line)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+        if cleaned:
+            lines.append(cleaned)
+        elif not str(line).strip():
+            lines.append("")
+    result = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", result).strip()
+
+
+_CJK_RADICAL_FIX = str.maketrans({
+    "⻅": "见", "⻆": "角", "⻋": "车", "⻓": "长",
+    "⻔": "门", "⻛": "风", "⻣": "骨", "⻬": "齐",
+})
+
+
+def extract_document_text(filename: str, data: bytes) -> str:
+    """从 TXT / MD / PDF / DOCX 字节中提取纯文本（PDF 做 NFKC 归一化）。"""
+    suffix = Path(filename or "").suffix.lower()
+    if suffix == ".pdf":
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(data))
+            pages = [(page.extract_text() or "") for page in reader.pages]
+        except Exception as exc:
+            raise ValueError(f"读取 PDF 失败：{exc}") from exc
+        text = "\n".join(pages)
+    elif suffix == ".docx":
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                root = ET.fromstring(archive.read("word/document.xml"))
+            lines: list[str] = []
+            for paragraph in root.iter(
+                "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"
+            ):
+                parts: list[str] = []
+                for node in paragraph.iter():
+                    tag = node.tag.rsplit("}", 1)[-1]
+                    if tag == "t" and node.text:
+                        parts.append(node.text)
+                    elif tag == "tab":
+                        parts.append("\t")
+                    elif tag == "br":
+                        parts.append("\n")
+                line = "".join(parts).strip()
+                if line:
+                    lines.append(line)
+            text = "\n".join(lines)
+        except Exception as exc:
+            raise ValueError(f"读取 DOCX 失败：{exc}") from exc
+    elif suffix in {".txt", ".md", ".markdown", ""}:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                text = data.decode("gb18030")
+            except UnicodeDecodeError as exc:
+                raise ValueError("文件编码无法识别，请另存为 UTF-8 文本") from exc
+    else:
+        raise ValueError("仅支持 TXT / MD / PDF / DOCX 文件")
+    text = unicodedata.normalize("NFKC", text or "")
+    text = text.translate(_CJK_RADICAL_FIX)
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace(" ", " ")
+    return text.strip()
+
+
+def _split_long_body(title: str, body: str) -> list[tuple[str, str]]:
+    body = body.strip()
+    if len(body) <= MAX_CONTENT:
+        return [(title[:MAX_TITLE] or "导入的知识点", body)]
+    chunks: list[str] = []
+    current = ""
+    for paragraph in body.split("\n"):
+        if current and len(current) + len(paragraph) + 1 > 12000:
+            chunks.append(current.strip())
+            current = paragraph
+        else:
+            current = f"{current}\n{paragraph}" if current else paragraph
+    if current.strip():
+        chunks.append(current.strip())
+    return [
+        (f"{title[:MAX_TITLE - 8]}（{index}/{len(chunks)}）"[:MAX_TITLE], chunk)
+        for index, chunk in enumerate(chunks, 1)
+    ]
+
+
+def split_document_text(filename: str, text: str) -> list[tuple[str, str]]:
+    """按章节/项目标题把 PDF/DOCX 文本拆成知识点；没有标题时按段落分块。"""
+    content = (text or "").strip()
+    if not content:
+        return []
+    stem = Path(filename or "").stem.strip() or "导入的知识点"
+    lines = content.split("\n")
+    starts = [
+        index for index, line in enumerate(lines)
+        if _DOC_HEADING.search(line.strip()) or _HEADING.match(line)
+    ]
+    sections: list[tuple[str, str]] = []
+    if starts:
+        prefix = "\n".join(lines[:starts[0]]).strip()
+        if prefix:
+            sections.append((stem, prefix))
+        for idx, start in enumerate(starts):
+            end = starts[idx + 1] if idx + 1 < len(starts) else len(lines)
+            title = re.sub(r"^#{1,4}\s+|^▌\s*", "", lines[start].strip()).strip()
+            body = "\n".join(lines[start + 1:end]).strip()
+            if not body:
+                continue
+            sections.append((title[:MAX_TITLE] or stem, body))
+    else:
+        blocks = [block.strip() for block in re.split(r"\n\s*\n+", content) if block.strip()]
+        merged: list[str] = []
+        for block in blocks:
+            if merged and len(block) < 30:
+                merged[-1] = merged[-1] + "\n" + block
+            else:
+                merged.append(block)
+        if len(merged) > 1:
+            for block in merged:
+                first_line = re.sub(r"^[\s\-*•]+", "", block.split("\n", 1)[0]).strip()
+                sections.append((first_line[:40] or stem, block))
+        else:
+            sections.append((stem, content))
+    result: list[tuple[str, str]] = []
+    for title, body in sections:
+        result.extend(_split_long_body(title or stem, body))
+    return result
 
 
 class FocusKnowledgeStore:
@@ -231,11 +380,7 @@ class FocusKnowledgeStore:
                 raise KeyError("知识点不存在")
             self._write_unlocked(kept)
 
-    def import_content(self, filename: str, content: str, focus: str = "") -> list[dict[str, Any]]:
-        raw = str(content or "")
-        if len(raw) > MAX_IMPORT_TEXT:
-            raise ValueError(f"导入内容过长（最多 {MAX_IMPORT_TEXT} 字）")
-        sections = split_import_text(filename, raw)
+    def _add_sections(self, sections: list[tuple[str, str]], focus: str) -> list[dict[str, Any]]:
         if not sections:
             raise ValueError("没有可导入的知识点内容")
         clean_focus = str(focus or "").strip()[:MAX_FOCUS]
@@ -258,6 +403,32 @@ class FocusKnowledgeStore:
             entries = list(reversed(added)) + entries
             self._write_unlocked(entries)
             return [dict(entry) for entry in added]
+
+    def import_content(self, filename: str, content: str, focus: str = "") -> list[dict[str, Any]]:
+        raw = str(content or "")
+        if len(raw) > MAX_IMPORT_TEXT:
+            raise ValueError(f"导入内容过长（最多 {MAX_IMPORT_TEXT} 字）")
+        cleaned = strip_contact_info(raw)
+        if not cleaned:
+            raise ValueError("没有可导入的知识点内容")
+        return self._add_sections(split_import_text(filename, cleaned), focus)
+
+    def import_file(self, filename: str, data: bytes, focus: str = "") -> list[dict[str, Any]]:
+        """导入 TXT / MD / PDF / DOCX 文件内容并拆成知识点条目。"""
+        if not data:
+            raise ValueError("文件内容为空")
+        text = extract_document_text(filename, data)
+        cleaned = strip_contact_info(text)
+        if len(cleaned) > MAX_IMPORT_TEXT:
+            raise ValueError(f"文档内容过长（最多 {MAX_IMPORT_TEXT} 字）")
+        if not cleaned.strip():
+            raise ValueError("文档中没有提取到可用文字（扫描版 PDF 需要先做 OCR）")
+        suffix = Path(filename or "").suffix.lower()
+        if suffix in {".pdf", ".docx"}:
+            sections = split_document_text(filename, cleaned)
+        else:
+            sections = split_import_text(filename, cleaned)
+        return self._add_sections(sections, focus)
 
     # ---------- 匹配 ----------
     def match(
